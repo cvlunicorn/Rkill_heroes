@@ -2094,6 +2094,8 @@ const historybattles = {
         filter: function (event) {
             return event.hasNature('thunder');
         },
+        // 锁定免疫先于同在 damageBegin4 的过穿，避免为已免疫伤害支付代价。
+        priority: 1,
         forced: true,
         content: function () {
             trigger.cancel();
@@ -2106,7 +2108,6 @@ const historybattles = {
                 },
             },
         },
-        "_priority": 0,
     },
     guochuan: {
         nobracket: true,

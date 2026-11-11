@@ -3100,47 +3100,57 @@ const unfulfilledambition = {
             },
             result: {
                 player: function (player) {
-                    //失去1点体力的代价
-                    var hpCost = -7;
-                    if (player.hp == 1) return -20; //濒死不用
-                    if (player.hp == 2) hpCost = -10; //低血更谨慎
-
-                    //评估无懈的价值
-                    var event = _status.event.getParent();
-                    if (!event || !event.card) return hpCost;
-
-                    //如果是针对自己的负面锦囊，价值较高
-                    if (event.targets && event.targets.includes(player)) {
-                        if (get.tag(event.card, "damage")) return 10 + hpCost; //伤害锦囊
-                        if (get.tag(event.card, "loseCard")) return 5 + hpCost; //弃牌锦囊
-                        return 3 + hpCost; //其他负面效果
+                    // 无懈在选中视为技后还会通过 ai2 检查收益；父 _wuxie
+                    // 的 card 是局部变量，原锦囊信息保存在 info_map/_info_map。
+                    if (player.hp <= 1) return -1;
+                    let map;
+                    const parents = [];
+                    const seen = new Set();
+                    for (let event = _status.event; event && !seen.has(event);
+                        event = (game.online && event._modparent) || event.parent) {
+                        seen.add(event);
+                        parents.push(event);
+                        if (!map) map = event.info_map || event._info_map;
                     }
+                    const source = map?._source || map;
+                    if (!source?.card || !map.state) return -1;
+                    const card = source.isJudge && source.card.viewAs
+                        ? { name: source.card.viewAs } : source.card;
+                    const info = get.info(card);
+                    const targets = (source.multitargets || info?.multitarget)
+                        ? source.targets || [source.target] : [source.target];
+                    const user = source.player || source.target;
+                    if (!user || !targets.some(Boolean)) return -1;
 
-                    //如果是针对队友的负面锦囊
-                    if (event.targets) {
-                        for (var i = 0; i < event.targets.length; i++) {
-                            var target = event.targets[i];
-                            if (get.attitude(player, target) > 0) {
-                                if (get.tag(event.card, "damage")) return 6 + hpCost;
-                                if (get.tag(event.card, "loseCard")) return 3 + hpCost;
-                                return 1 + hpCost;
-                            }
+                    // 使用引擎的完整牌效益（含使用者风险、技能和连环修正）。
+                    // 主动失血不受手牌防御保护；有牌时不打折，空手时保留风险溢价。
+                    const loss = get.effect(player, { name: 'losehp', isCard: true }, player, player);
+                    const hand = player.countCards('h');
+                    const handFactor = hand === 0 ? 1.5 : hand === 1 ? 1.3 : hand === 2 ? 1.1 : hand > 3 ? 0.5 : 1;
+                    const cost = Math.max(0, -loss, -loss / handFactor);
+                    const use = parents.find(event => event.name === 'useCard' &&
+                        (source.id2 ? event.id === source.id2 : event.card === source.card));
+                    let benefit = 0;
+                    for (const target of new Set(targets.filter(Boolean))) {
+                        let effect = get.effect(target, card, user, player);
+                        // 这些锦囊通过 damage() 读取 baseDamage/extraDamage。
+                        // 增量只计伤害效益，不把整张牌的收益/使用者风险一起倍乘。
+                        if (use && ['juedou', 'nanman', 'wanjian', 'huogong'].includes(card.name)) {
+                            const args = { ...use.customArgs?.default, ...use.customArgs?.[target.playerid] };
+                            const base = args.baseDamage ?? use.baseDamage ?? info.baseDamage ?? 1;
+                            const amount = Math.max(0, (base || 1) + (args.extraDamage || 0));
+                            const nature = card.name === 'huogong' ? 'fire' : get.nature(card);
+                            const dealt = get.damageEffect(target, user, player, nature);
+                            // 只在牌效与对目标伤害同向时估计加成；如决斗反噬则不冒算收益。
+                            if (effect * dealt > 0) effect += dealt * (amount - 1);
                         }
+                        benefit -= effect * map.state;
                     }
-
-                    //无懈别人的无懈（保护敌人的锦囊）
-                    if (event.card.name == "wuxie") {
-                        var parent = event.getParent(2);
-                        if (parent && parent.targets) {
-                            for (var i = 0; i < parent.targets.length; i++) {
-                                if (get.attitude(player, parent.targets[i]) < 0) {
-                                    return 4 + hpCost; //保护对敌人的锦囊
-                                }
-                            }
-                        }
-                    }
-
-                    return hpCost; //默认不值得
+                    // 留出小幅安全余量：不为普通一伤/低价值拆牌等价自损。
+                    // 低血量、濒死队友及伤害加成由真实牌效益与失血估值反映。
+                    const margin = Math.abs(get.attitude(player, player)) * 0.3;
+                    const score = benefit - cost - margin;
+                    return Number.isFinite(score) ? score : -1;
                 },
             },
         },
