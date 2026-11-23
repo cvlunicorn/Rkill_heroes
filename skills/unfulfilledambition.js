@@ -3,6 +3,190 @@ import { lib, game, ui, get, ai, _status } from '../../../noname.js';
 import { knownHandCards, isAttack, exchangePlan } from './sharedAI.js';
 
 const unfulfilledambition = {
+    sp_aobannong_tudoulei: (() => {
+        const id = 'sp_aobannong_tudoulei';
+        const categories = ['基本牌', '普通锦囊牌', '延时锦囊牌', '武器牌', '防具牌', '坐骑牌', '宝物牌'];
+        const slots = ['弃置的牌', '转化材料', '可转化类别一', '可转化类别二'];
+        const defaults = ['基本牌', '普通锦囊牌', '延时锦囊牌', '武器牌'];
+        return {
+            enable: 'phaseUse',
+            position: 'he',
+            selectCard: 1,
+            discard: true,
+            lose: true,
+            delay: false,
+            mark: true,
+            marktext: '雷',
+            onremove: true,
+            init(player) {
+                if (!Array.isArray(player.storage[id])) player.storage[id] = defaults.slice();
+            },
+            settings(player) { return (player.storage[id] || defaults).slice(); },
+            matches(card, category, player) {
+                const type = get.type(card, null, player);
+                const subtype = get.subtype(card, player);
+                switch (category) {
+                    case '基本牌': return type === 'basic';
+                    case '普通锦囊牌': return type === 'trick';
+                    case '延时锦囊牌': return type === 'delay';
+                    case '武器牌': return type === 'equip' && subtype === 'equip1';
+                    case '防具牌': return type === 'equip' && subtype === 'equip2';
+                    case '坐骑牌': return type === 'equip' && ['equip3', 'equip4', 'equip6'].includes(subtype);
+                    case '宝物牌': return type === 'equip' && subtype === 'equip5';
+                    default: return false;
+                }
+            },
+            options(player, excluded) {
+                const skill = lib.skill[id], config = skill.settings(player);
+                const materials = player.getCards('he', card => card !== excluded &&
+                    skill.matches(card, config[1], player) &&
+                    game.checkMod(card, player, 'unchanged', 'cardEnabled2', player) !== false);
+                const result = [];
+                for (const name of lib.inpile) {
+                    if (!config.slice(2).some(category => skill.matches({ name }, category, player))) continue;
+                    const natures = name === 'sha' ? [undefined, ...lib.inpile_nature] : [undefined];
+                    for (const nature of natures) {
+                        const cards = materials.filter(material => {
+                            const card = get.autoViewAs({ name, nature }, [material]);
+                            return lib.filter.cardEnabled(card, player) && player.hasUseTarget(card, true, true);
+                        });
+                        if (cards.length) result.push({ name, nature, cards });
+                    }
+                }
+                return result;
+            },
+            filter(event, player) {
+                const skill = lib.skill[id];
+                return player.getCards('he').some(card => skill.filterCard(card, player));
+            },
+            filterCard(card, player) {
+                const skill = lib.skill[id];
+                return skill.matches(card, skill.settings(player)[0], player) &&
+                    lib.filter.cardDiscardable(card, player, id) && skill.options(player, card).length > 0;
+            },
+            check(card) { return 6 - get.value(card); },
+            async content(event, trigger, player) {
+                // 引擎已弃置成本牌；弃牌触发结算后重新检查材料和合法目标。
+                const skill = lib.skill[id], options = skill.options(player);
+                if (!options.length || !player.isIn()) return;
+                const result = await player.chooseButton([
+                    '土豆雷：选择要转化使用的牌',
+                    [options.map(option => [get.type({ name: option.name }), '', option.name, option.nature]), 'vcard'],
+                ], true).set('ai', button => _status.event.player.getUseValue({ name: button.link[2], nature: button.link[3] })).forResult();
+                if (!result.bool) return;
+                const name = result.links[0][2], nature = result.links[0][3];
+                const option = skill.options(player).find(option => option.name === name && option.nature === nature);
+                if (!option) return;
+                const material = await player.chooseCard('he', true,
+                    '土豆雷：选择一张' + skill.settings(player)[1] + '当作' + get.translation({ name, nature }) + '使用',
+                    card => _status.event.tudouleiMaterials.includes(card))
+                    .set('tudouleiMaterials', option.cards)
+                    .set('ai', card => 10 - get.value(card)).forResult();
+                if (!material.bool || material.cards?.length !== 1 || !option.cards.includes(material.cards[0]) ||
+                    !player.getCards('he').includes(material.cards[0])) return;
+                const card = get.autoViewAs({ name, nature }, material.cards);
+                if (lib.filter.cardEnabled(card, player) && player.hasUseTarget(card, true, true)) {
+                    await player.chooseUseTarget(card, material.cards, true);
+                }
+            },
+            intro: {
+                content(storage, player) {
+                    const config = lib.skill[id].settings(player);
+                    return '弃置一张【' + config[0] + '】，将一张【' + config[1] + '】当作任意【' +
+                        config[2] + '】或【' + config[3] + '】使用。造成伤害后须调整至少两个栏位。';
+                },
+            },
+            ai: { order: 4, result: { player: 1 } },
+            group: id + '_adjust',
+            subSkill: {
+                adjust: {
+                    trigger: { source: 'damageSource' },
+                    forced: true,
+                    filter(event) { return event.num > 0; },
+                    async content(event, trigger, player) {
+                        const config = lib.skill[id].settings(player);
+                        const selection = await player.chooseButton([
+                            '土豆雷：选择至少两个要调整的栏位',
+                            [slots.map((label, index) => [index, label + '：' + config[index]]), 'textbutton'],
+                        ], [2, 4], true).set('ai', button => button.link < 2 ? 2 : -1).forResult();
+                        if (!selection.bool) return;
+                        for (const index of selection.links) {
+                            // 排除原值，使每个所选栏位都发生实际变化；其他栏位不限制重名。
+                            const choices = categories.filter(category => category !== config[index]);
+                            const choice = await player.chooseControl(choices)
+                                .set('prompt', '土豆雷：调整“' + slots[index] + '”（原为' + config[index] + '）')
+                                .set('tudouleiSlot', index)
+                                .set('ai', (event, player) => {
+                                    const { controls: choices, tudouleiSlot: index } = _status.event;
+                                    if (index < 2) {
+                                        let best = choices[0], score = -1;
+                                        for (const category of choices) {
+                                            const count = player.countCards('he', card => lib.skill.sp_aobannong_tudoulei.matches(card, category, player));
+                                            if (count > score) { best = category; score = count; }
+                                        }
+                                        return best;
+                                    }
+                                    return choices.includes('普通锦囊牌') ? '普通锦囊牌' : choices[0];
+                                }).forResult();
+                            config[index] = choice.control;
+                        }
+                        player.storage[id] = config;
+                        player.syncStorage(id);
+                        player.markSkill(id);
+                        game.log(player, '将土豆雷调整为', config.join('、'));
+                    },
+                },
+            },
+        };
+    })(),
+    sp_huoaier_yeyan: {
+        enable: 'phaseUse',
+        usable: 1,
+        filter(event, player) { return player.countCards('h') > 0; },
+        filterTarget: lib.filter.notMe,
+        async content(event, trigger, player) {
+            const target = event.target;
+            await player.give(player.getCards('h'), target);
+            if (target.isIn()) {
+                target.addTempSkill('sp_huoaier_yeyan_limit', { player: 'phaseAfter' });
+                target.addMark('sp_huoaier_yeyan_limit', 1, false);
+            }
+        },
+        ai: {
+            order: 1,
+            result: {
+                target(player, target) { return player.countCards('h') - 1.5; },
+            },
+        },
+        subSkill: {
+            limit: {
+                charlotte: true,
+                onremove: true,
+                marktext: '烟',
+                intro: { content: '手牌上限-#，直到你的下个回合结束' },
+                mod: {
+                    maxHandcard(player, num) {
+                        return num - player.countMark('sp_huoaier_yeyan_limit');
+                    },
+                },
+            },
+        },
+    },
+    sp_huoaier_cunsheng: {
+        trigger: { global: 'dyingAfter' },
+        filter(event, player) {
+            return !player.hasSkill('sp_huoaier_cunsheng_used') &&
+                event.player.isIn() && event.player.hp > 0 &&
+                event.player.countCards('h') < Math.min(event.player.maxHp, 5);
+        },
+        check(event, player) { return get.attitude(player, event.player) > 0; },
+        logTarget: 'player',
+        async content(event, trigger, player) {
+            player.addTempSkill('sp_huoaier_cunsheng_used', 'roundStart');
+            await trigger.player.drawTo(Math.min(trigger.player.maxHp, 5));
+        },
+        subSkill: { used: { charlotte: true } },
+    },
     jifu_R_weicheng: {
         audio: "ext:舰R牌将/audio/skill:true",
         nobracket: true,

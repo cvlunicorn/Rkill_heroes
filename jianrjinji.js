@@ -10,6 +10,7 @@ import { cangqinghuanying } from './skills/cangqinghuanying.js';
 import { shuileizhandui } from './skills/shuileizhandui.js';
 import { tebiechuanwu } from './skills/tebiechuanwu.js';
 import { others } from './skills/others.js';
+import { suoluomen } from './skills/suoluomen.js';
 var jianrjinji = {
     name: 'jianrjinji',//武将包命名（必填）
     connect: true,//该武将包是否可以联机（必填）,"xianjinld""zhiyangai","baiyin_skill",
@@ -22,7 +23,7 @@ var jianrjinji = {
             lishizhanyi_danmaihaixia: ["hude_R", "shenluopujun_R", "weiershiqinwang_R", "z1_R", "z16_R"],
             lishizhanyi_shanhuhai: ["lafei_R", "shiyu_R", "salemu_R", "dahuangfeng_R", "yuekecheng_R", "qiuyue_R", "weilianDbote_R", "xianghe_R", "ruihe_R", "yuhei_R", "guying_R"],
             lishizhanyi_haixiafujizhan: ["u47_R", "u81_R", "u505_R", "jinqu_R", "kente_R", "u96_R", "lundun_R"],
-            weijingzhizhi: ["jifu_R", "dujiaoshou_R", "sp_lafei_R", "getelan_R", "sp_aisaikesi_R", "sp_ninghai_R", "sp_zhongtudao_R", "xukufu_R", "lingbo_R", "kelaosaiweici_R", "gaobo_R", "sp_dading_R", "sp_shenxue_R", "deyizhiA59_R", "tuoge_R", "degelasi_R", "yanzhan_R", "aogusita_R", "u459_R", "shibc_R", "maoqi_R", "kelimengsuo_R", "kanbolan_R", "haerfude_R", "diguo_R", "luoma_R", "pulinsidun_R", "xingdengbao_R", "xingdengbao_R", "sp_t23_R", "sp_kebu_R", "sp_u505_R", "yuanchou_R", "lituoliao_R", "sp_neihuada_R", "sp_naerxun_R", "sp_qingye_R", "u35_R", "sp_47gongcheng_R", "sp_yingtan_R", "sp_anshan_R", "sp_geluozini_R"],
+            weijingzhizhi: ["jifu_R", "dujiaoshou_R", "sp_lafei_R", "getelan_R", "sp_aisaikesi_R", "sp_ninghai_R", "sp_zhongtudao_R", "xukufu_R", "lingbo_R", "kelaosaiweici_R", "gaobo_R", "sp_dading_R", "sp_shenxue_R", "deyizhiA59_R", "tuoge_R", "degelasi_R", "yanzhan_R", "aogusita_R", "u459_R", "shibc_R", "maoqi_R", "kelimengsuo_R", "kanbolan_R", "haerfude_R", "diguo_R", "luoma_R", "pulinsidun_R", "xingdengbao_R", "xingdengbao_R", "sp_t23_R", "sp_kebu_R", "sp_u505_R", "yuanchou_R", "lituoliao_R", "sp_neihuada_R", "sp_naerxun_R", "sp_qingye_R", "u35_R", "sp_47gongcheng_R", "sp_yingtan_R", "sp_anshan_R", "sp_geluozini_R", "sp_huoaier_R", "sp_aobannong_R"],
             cangqinghuanying: ["mist_dujiaoshou_R", "mist_xiawu_R", "mist_shanhuhai_R"],
             shixinrumoR_tan: ["bismarck_R", "tirpitz_R", "akagiksaga_R"],
             shixinrumoR_chen: ["401_R", "chaoyamato_R", "yamato_R"],
@@ -31,6 +32,7 @@ var jianrjinji = {
             shixinrumoR_yi: ["savoy_R", "cassone_R", "Xfliegerkorps_R"],
             others: ["boerzhanuo_R", "dafeng_R", "dajingbeishang_R", "jialifuniya_R", "ninghai_R", "nvzaoshen_R", "jiate_R", "rangbaer_R", "wugelini_R", "yaergushuishou_R", "yi25_R", "yiahua_R", "samuierluobaici_R", "huoaier_R", "luobaici_abeikelongbi_R", "kaersilue_R", "xingdengbao_R", "skilltest"],
             shuileizhandui: ["jiagu_R", "buzhihuo_R", "chuannei_R", "chuxue_R", "dian_R", "lei_R", "fubo_R", "shenxue_R", "wushiling_R", "xiangqu_R", "baixue_R", "xiao_R", "yangyan_R"],
+            suoluomen: ['suoluomen_xili_R', 'suoluomen_lafei_dd429_R', 'suoluomen_lingbo_R', 'suoluomen_jiujinshan_R', 'suoluomen_xiao_R'], // 战绩存疑的舰娘
             tebiechuanwu: ["saiwasituoboer_R", "yingtan_R", "jinan_R", "sanwuyi_R", "buju_R", "xufulun_R", "geluozini_R", "anshan_R"],
         },
     },
@@ -222,6 +224,15 @@ var jianrjinji = {
         luobaici_abeikelongbi_R: ["female", "RN", 3, ["zhongpao", "bm_huanxing", "jianyuan", "anhong"], ["des:罗伯茨级浅水重炮舰首舰，装备了381毫米主炮。相比之前的级别，罗伯茨级加强了结构吨位和动力，作战能力有了较大提高。该级拥有比较完善的雷达和不弱的防空火力，在二战中罗伯茨号主要执行支援任务，先后参与了火炬行动、西西里登陆、诺曼底登陆。战后罗伯茨号担任火炮训练舰和港口炮台，在60年代退役拆毁。"]],
         mist_edu_R: ["female", "MN", 3, ["qingxuncl", "fangkong2","chuanchengzhiwu", "miaoyi"], ["fleet4", "des:提督～初次见面，我是驱逐舰恶毒。做自我介绍的时候别靠那么近吗？诶？被小孩子抱着有什么不好的吗？不是这种问题吗？喵噫，恶毒可不管哦。"]],//恶毒注册
 
+        suoluomen_xili_R: ['female', 'IJN', 3, ['quzhudd', 'dajiaoduguibi', 'suoluomenmoshu', 'kuangquan'], ['des:战绩存疑的舰娘']],
+        suoluomen_lafei_dd429_R: ['female', 'USN', 4, ['quzhudd', 'dajiaoduguibi', 'fenggou', 'baleite'], ['des:本森级驱逐舰拉菲号（DD-429），在瓜达尔卡纳尔海战中战沉。']],
+
+        suoluomen_lingbo_R: ['female', 'IJN', 3, ['quzhudd', 'dajiaoduguibi', 'shenguizaishi', 'suoluomenemeng'], ['des:所罗门包·绫波']],
+        suoluomen_jiujinshan_R: ['female', 'USN', 4, ['zhongxunca', 'huokongld', 'zhengzhen', 'yuyong'], ['des:所罗门包·旧金山']],
+        suoluomen_xiao_R: ['female', 'IJN', 3, ['quzhudd', 'dajiaoduguibi', 'qiangzhao', 'shide'], ['des:所罗门包·晓']],
+
+        sp_huoaier_R: ['female', 'USN', 3, ['quzhudd', 'dajiaoduguibi', 'sp_huoaier_yeyan', 'sp_huoaier_cunsheng'], []],
+        sp_aobannong_R: ['female', 'USN', 3, ['quzhudd', 'dajiaoduguibi', 'sp_aobannong_tudoulei'], []],
         //新武将写在这行上面
         skilltest: ["male", "OTHER", 9, ["guanxing", "jujianmengxiang", "huodezhuangbei", "huodeyanshi", "paoxiao", "guankanpaidui"], ["forbidai", "des:测试用"]],
     },
@@ -236,6 +247,7 @@ var jianrjinji = {
         ...others,
         ...shuileizhandui,
         ...tebiechuanwu,
+        ...suoluomen,
         //这下面的大括号是整个skill数组的末尾,有且只有一个大括号。
     },
     translate: {
@@ -420,6 +432,17 @@ var jianrjinji = {
         luobaici_abeikelongbi_R: "罗伯茨阿贝克隆比",
         mist_edu_R: "恶毒",
 
+        sp_huoaier_R: 'SP霍埃尔',
+        sp_huoaier_yeyan: '曳烟',
+        sp_huoaier_yeyan_info: '出牌阶段限一次，你可以将所有手牌交给一名其他角色，然后令其手牌上限-1至其下个回合结束。',
+        sp_huoaier_yeyan_limit: '曳烟',
+        sp_huoaier_cunsheng: '存生',
+        sp_huoaier_cunsheng_info: '每轮限一次，一名角色脱离濒危状态时，你可以令其将手牌摸至X张（X为其体力上限，至多为5）。',
+        sp_huoaier_cunsheng_used: '存生·已用',
+        sp_aobannong_R: 'SP奥班农',
+        sp_aobannong_tudoulei: '土豆雷',
+        sp_aobannong_tudoulei_adjust: '土豆雷',
+        sp_aobannong_tudoulei_info: '出牌阶段，你可以弃置一张[基本牌]，然后将一张[普通锦囊牌]当作任意[延时锦囊牌]或[武器牌]使用。你造成伤害后，须调整至少两个[]中的内容。[]中可填入：基本牌、普通锦囊牌、延时锦囊牌、武器牌、防具牌、坐骑牌、宝物牌。（当前内容见“雷”标记）',
         //舰种技能与全局技能翻译
         quzhudd: "驱逐", "quzhudd_info": "",
         qingxuncl: "轻巡", "qingxuncl_info": "",
@@ -1032,6 +1055,41 @@ var jianrjinji = {
 
 
 
+        suoluomen_xili_R: '夕立',
+        suoluomen_lafei_dd429_R: '拉菲（DD429）',
+        fenggou: '疯狗',
+        fenggou_info: '每轮限X次，其他角色使用牌指定你为目标时，你可以与一名其他角色交换座位。（X为你的“疯狗”标记数且至少为1）',
+        baleite: '巴雷特',
+        baleite_info: '持恒技，游戏开始时，你获得1个“疯狗”标记；当你受到伤害时，你可以获得1个“疯狗”标记，然后防止此伤害。你的体力上限-X、手牌上限+X（X为你的“疯狗”标记数）。',
+        baleite_start: '巴雷特',
+        suoluomenmoshu: '所罗门魔术',
+        suoluomenmoshu_info: '持恒技，你跳过所有自然回合。其他角色回合结束时，若你没有“狂犬”标记，你可以选择以下任意项，获得一个按所选项顺序执行相应阶段的额外回合：<br>1.执行一个摸牌阶段并获得X个“狂犬”标记。若你判定区有【兵粮寸断】，则改为，弃置判定区内的【兵粮寸断】并获得X个“狂犬”标记。<br>2.执行一个出牌阶段并获得X个“狂犬”标记。若你判定区有【乐不思蜀】，则改为，弃置判定区内的【乐不思蜀】并获得X个“狂犬”标记。<br>3.执行一个弃牌阶段并移除1个“狂犬”标记。若你判定区有【闪电】，则改为进行【闪电】判定并移除3个“狂犬”标记。<br>（X为本回合“所罗门魔术”发动次数）',
+        suoluomenmoshu_skip: '所罗门魔术',
+        suoluomenmoshu_stages: '所罗门魔术',
+        suoluomenmoshu_settle: '所罗门魔术',
+        kuangquan: '狂犬',
+        kuangquan_info: '锁定技，你造成伤害时，可以移除自身等量“狂犬”标记。每轮结束时，移除自身所有“狂犬”标记，并受到等量伤害。',
+        kuangquan_round: '狂犬',
+        suoluomen_lingbo_R: '绫波',
+        suoluomen_jiujinshan_R: '旧金山',
+        suoluomen_xiao_R: '晓',
+        shenguizaishi: '神鬼再世',
+        shenguizaishi_info: '持恒技，每轮开始时或有角色进入濒死时，你获得1个“鬼神”标记。出牌阶段，你可以选择1名角色并移除任意数量“鬼神”标记，然后弃置其区域等量的牌。',
+        shenguizaishi_discard: '神鬼再世',
+        suoluomenemeng: '所罗门噩梦',
+        suoluomenemeng_info: '限定技，其他角色准备阶段，你可以令其与你之外的所有角色进入修整状态直到你的回合结束，然后你摸X张牌并与其在此期间内出【杀】无次数限制。若你或其于此期间死亡，则终止一切结算并结束其他所有角色的修整状态，然后若你存活，重置此技能。（X为“鬼神”标记数量）',
+        suoluomenemeng_state: '所罗门噩梦',
+        suoluomenemeng_sha: '所罗门噩梦',
+        zhengzhen: '整阵',
+        zhengzhen_info: '当你受到一点伤害后，你可以摸X+2张牌，然后保留任意张花色各不相同的手牌并弃置其余的手牌（X为你已损失的体力值）。',
+        yuyong: '愈勇',
+        yuyong_info: '结束阶段，若本回合进入弃牌堆的牌花色满四种，你可以执行一个额外回合，每轮限一次。',
+        qiangzhao: '强照',
+        qiangzhao_info: '当你受到伤害后，你可以令伤害来源翻面并摸一张牌，然后其本阶段使用牌无距离和次数限制。',
+        qiangzhao_effect: '强照',
+        qiangzhao_effect_info: '本阶段使用牌无距离和次数限制。',
+        shide: '矢的',
+        shide_info: '转换技，阳：当其他角色成为【杀】或【决斗】的目标时，你可以令其弃置一张牌，将目标转移给你。阴：当你成为【杀】或【决斗】的目标时，你可以弃置一张牌，将目标转移给一名其他角色。',
         //新技能翻译写在这上面
         //包名翻译
         jianrbiaozhun: "舰R标准",
@@ -1050,6 +1108,8 @@ var jianrjinji = {
         weijingzhizhi: '未竟之志',
         cangqinghuanying: '苍青幻影',
         shuileizhandui: '水雷战队',
+        suoluomen: '所罗门',
+        suoluomen_info: '战绩存疑的舰娘',
         tebiechuanwu: '特别船坞',
         others: '其他',
     },

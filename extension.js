@@ -1900,10 +1900,6 @@ game.import("extension", function (lib, game, ui, get, ai, _status) {
             // 国战角色 ID 使用 gz_ 前缀，但立绘文件沿用本体角色名（如 gz_bismarck_R -> bismarck_R.png）。
             // 仅在查找文件时移除该前缀，角色注册和技能仍使用完整的国战 ID。
             var getJianRCharacterImageFileName = function (characterName) {
-                // 少数旧文件保留了与角色 ID 不同的大小写。
-                var imageFileNameAliases = {
-                };
-                if (imageFileNameAliases[characterName]) return imageFileNameAliases[characterName];
                 return characterName.indexOf('gz_') === 0 ? characterName.slice(3) : characterName;
             };
 
