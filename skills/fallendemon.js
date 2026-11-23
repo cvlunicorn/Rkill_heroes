@@ -711,7 +711,7 @@ const fallendemon = {
             player.chooseTarget(true, get.prompt2("sukhbaatar_R_rumeng"), function (card, player, target) {
                 return player.canCompare(target);
             }).set("ai", target => {
-                return -get.attitude(player, target);
+                return -get.attitude(_status.event.player, target);
             });
             "step 1";
             if (result.bool) {
@@ -741,7 +741,7 @@ const fallendemon = {
                     player.chooseTarget("获得一名角色的一张【军辅】牌", function (card, player, target) {
                         return target.countCards("s", function (card) { return card.hasGaintag('junfu') });
                     }).set("ai", target => {
-                        return -get.attitude(player, target);
+                        return -get.attitude(_status.event.player, target);
                     });
                     "step 1";
                     if (result.bool) {
@@ -2179,7 +2179,7 @@ const fallendemon = {
         direct: true,
         log: false,
         async content(event, trigger, player) {
-            const selection = await player.chooseTarget(get.prompt('cassone_R_weizhuangqixi'), '与一名角色拼点，效果持续至其回合结束', (card, player, target) => player.canCompare(target)).set('ai', target => -get.attitude(player, target)).forResult();
+            const selection = await player.chooseTarget(get.prompt('cassone_R_weizhuangqixi'), '与一名角色拼点，效果持续至其回合结束', (card, player, target) => player.canCompare(target)).set('ai', target => -get.attitude(_status.event.player, target)).forResult();
             if (!selection.bool || !selection.targets?.length) return;
             const target = selection.targets[0];
             const result = await player.chooseToCompare(target).forResult();

@@ -1,4 +1,5 @@
 import { lib, game, get, ui, _status } from "../../../noname.js";
+
 const shiptypeskills = {
     zhuangjiafh: {
         //mod:{maxHandcard:function(player,num){var a=0;if(player.hujia>0){a+=(player.hujia)};return num=(num-a);},},//取消护甲技能减少手牌上限的效果2023.8.7
@@ -119,6 +120,47 @@ const shiptypeskills = {
         },
     },
     kaimuhangkong: {
+        // 低成本牌与高收益目标一一配对，只保留边际净收益为正的组合。
+        planAirstrike(env, player, { cards = player.getCards('h'), level = player.countMark('jinengup'), chessForceAll = false } = {}) {
+            const { get, game } = env;
+            function isAirstrikeCard(card) {
+                if (level <= 0) return get.color(card, player) === 'black';
+                if (level === 1) return ['spade', 'club', 'heart'].includes(get.suit(card, player));
+                return true;
+            }
+            const attack = { name: 'wanjian' };
+            const targets = game.filterPlayer(current => player.canUse(attack, current) &&
+                (!game.chess || chessForceAll || get.distance(player, current, 'pure') <= 7))
+                .map(target => ({ target, effect: get.effect(target, attack, player, player) }))
+                .filter(item => Number.isFinite(item.effect) && item.effect > 0)
+                .sort((a, b) => b.effect - a.effect);
+            const payments = cards.filter(isAirstrikeCard)
+                .map(card => ({ card, value: get.value(card, player) }))
+                .filter(item => Number.isFinite(item.value))
+                .sort((a, b) => a.value - b.value);
+            const plan = { cards: [], targets: [], net: 0 };
+            for (let i = 0; i < Math.min(payments.length, targets.length); i++) {
+                const gain = targets[i].effect - Math.max(0, payments[i].value);
+                if (gain <= 0) break;
+                plan.cards.push(payments[i].card);
+                plan.targets.push(targets[i].target);
+                plan.net += gain;
+            }
+            return plan;
+        },
+        // content 会被引擎重编译；回调从 lib.skill 取回方法，避免丢失模块闭包。
+        getAIPlan: function (event) {
+            if (!event._kaimuhangkongPlan) {
+                const player = event.player;
+                event._kaimuhangkongPlan = shiptypeskills.kaimuhangkong.planAirstrike({ get, game }, player, {
+                    chessForceAll: event.chessForceAll,
+                    cards: player.getCards('h').filter(card =>
+                        !card.classList.contains('uncheck') &&
+                        lib.filter.cardRespondable(card, player) && event.filterCard(card, player)),
+                });
+            }
+            return event._kaimuhangkongPlan;
+        },
         audio: "ext:舰R牌将/audio/skill:true",
         trigger: { player: "phaseUseBegin" },
         filter: function (event, player) {
@@ -144,32 +186,14 @@ const shiptypeskills = {
                         return player.canUse({ name: 'wanjian' }, target);
                     },
                     ai1: function (card) {
-                        var player = get.player();
-                        // 先评估是否有值得攻击的目标
-                        var hasWorthyTarget = game.hasPlayer(function (current) {
-                            return player.canUse({ name: 'wanjian' }, current) &&
-                                get.effect(current, { name: 'wanjian' }, player, player) > 0;
-                        });
-
-                        if (!hasWorthyTarget) return -1; // 没有值得攻击的目标，不弃牌
-
-                        // 计算总攻击效果
-                        var totalEffect = 0;
-                        game.countPlayer(function (current) {
-                            if (player.canUse({ name: 'wanjian' }, current)) {
-                                totalEffect += get.effect(current, { name: 'wanjian' }, player, player);
-                            }
-                        });
-
-                        // 只有当攻击效果大于弃牌价值时才弃牌
-                        var cardValue = get.value(card);
-                        if (totalEffect > cardValue * 1.5) {
-                            return 9 - cardValue;
-                        }
-                        return -1;
+                        var plan = lib.skill.kaimuhangkong.getAIPlan(_status.event);
+                        var index = plan.cards.indexOf(card);
+                        return index < 0 ? -1 : plan.cards.length - index;
                     },
                     ai2: function (target) {
-                        return get.effect(target, { name: 'wanjian' }, player, player);
+                        var plan = lib.skill.kaimuhangkong.getAIPlan(_status.event);
+                        var index = plan.targets.indexOf(target);
+                        return index < 0 ? -1 : plan.targets.length - index;
                     }
 
                 });
@@ -192,32 +216,14 @@ const shiptypeskills = {
                         return player.canUse({ name: 'wanjian' }, target);
                     },
                     ai1: function (card) {
-                        var player = get.player();
-                        // 先评估是否有值得攻击的目标
-                        var hasWorthyTarget = game.hasPlayer(function (current) {
-                            return player.canUse({ name: 'wanjian' }, current) &&
-                                get.effect(current, { name: 'wanjian' }, player, player) > 0;
-                        });
-
-                        if (!hasWorthyTarget) return -1; // 没有值得攻击的目标，不弃牌
-
-                        // 计算总攻击效果
-                        var totalEffect = 0;
-                        game.countPlayer(function (current) {
-                            if (player.canUse({ name: 'wanjian' }, current)) {
-                                totalEffect += get.effect(current, { name: 'wanjian' }, player, player);
-                            }
-                        });
-
-                        // 只有当攻击效果大于弃牌价值时才弃牌
-                        var cardValue = get.value(card);
-                        if (totalEffect > cardValue * 1.5) {
-                            return 9 - cardValue;
-                        }
-                        return -1;
+                        var plan = lib.skill.kaimuhangkong.getAIPlan(_status.event);
+                        var index = plan.cards.indexOf(card);
+                        return index < 0 ? -1 : plan.cards.length - index;
                     },
                     ai2: function (target) {
-                        return get.effect(target, { name: 'wanjian' }, player, player);
+                        var plan = lib.skill.kaimuhangkong.getAIPlan(_status.event);
+                        var index = plan.targets.indexOf(target);
+                        return index < 0 ? -1 : plan.targets.length - index;
                     }
                 });
                 /*player.chooseToDiscard(2, "h", function (card) {
@@ -239,32 +245,14 @@ const shiptypeskills = {
                         return player.canUse({ name: 'wanjian' }, target);
                     },
                     ai1: function (card) {
-                        var player = get.player();
-                        // 先评估是否有值得攻击的目标
-                        var hasWorthyTarget = game.hasPlayer(function (current) {
-                            return player.canUse({ name: 'wanjian' }, current) &&
-                                get.effect(current, { name: 'wanjian' }, player, player) > 0;
-                        });
-
-                        if (!hasWorthyTarget) return -1; // 没有值得攻击的目标，不弃牌
-
-                        // 计算总攻击效果
-                        var totalEffect = 0;
-                        game.countPlayer(function (current) {
-                            if (player.canUse({ name: 'wanjian' }, current)) {
-                                totalEffect += get.effect(current, { name: 'wanjian' }, player, player);
-                            }
-                        });
-
-                        // 只有当攻击效果大于弃牌价值时才弃牌
-                        var cardValue = get.value(card);
-                        if (totalEffect > cardValue * 1.5) {
-                            return 9 - cardValue;
-                        }
-                        return -1;
+                        var plan = lib.skill.kaimuhangkong.getAIPlan(_status.event);
+                        var index = plan.cards.indexOf(card);
+                        return index < 0 ? -1 : plan.cards.length - index;
                     },
                     ai2: function (target) {
-                        return get.effect(target, { name: 'wanjian' }, player, player);
+                        var plan = lib.skill.kaimuhangkong.getAIPlan(_status.event);
+                        var index = plan.targets.indexOf(target);
+                        return index < 0 ? -1 : plan.targets.length - index;
                     }
                 });
                 /*player.chooseToDiscard(2, "h", function (card) {
@@ -1621,7 +1609,7 @@ const shiptypeskills = {
                     if(evt.baseDamage+evt.extraDamage>=Math.min(2,evt.target.hp)){
                         return 1.1}return 1}return -1;});
             }else {*///以上是同时拥有火控技能与贯石斧时的处理方法。2023.8.6移除。
-            var next = player.chooseToDiscard('令本次攻击改为命中对手,<br>0级,你弃置一张杀,一级,你弃置一张黑色牌,二级,你弃置1张牌。', 'he', function (card) {
+            var next = player.chooseToDiscard('令本次攻击改为命中对手,<br>0级,你弃置一张杀,一级,你弃置一张黑色牌,二级,你弃置1张牌。', 'he', function (card, player) {
                 if (player.countMark('jinengup') <= 0) {
                     return get.name(card) == 'sha';
                 } else if (player.countMark('jinengup') == 1) {

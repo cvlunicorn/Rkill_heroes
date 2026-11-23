@@ -3942,7 +3942,8 @@ const unfulfilledambition = {
         async content(event, trigger, player) {
             const { result: { bool: launch } } = await player
                 .chooseBool("公裁：是否发动，与所有角色议事？")
-                .set("ai", () => get.attitude(player, trigger.player) !== 0);
+                .set("judgePlayer", trigger.player)
+                .set("ai", () => get.attitude(get.player(), get.event("judgePlayer")) !== 0);
             if (!launch) return;
             player.logSkill("zhizhengguandegongcai");
 
@@ -3955,7 +3956,7 @@ const unfulfilledambition = {
                 const { result } = await player
                     .chooseTarget(
                         "公裁：选择一名角色，复制其此次议事展示的手牌",
-                        (card, player, target) => shown.some(i => i[0] == target)
+                        (card, player, target) => get.event("shown").some(i => i[0] == target)
                     )
                     .set("shown", shown)
                     .set("ai", target => {
@@ -3973,7 +3974,7 @@ const unfulfilledambition = {
                 const { result } = await player
                     .chooseCard(
                         "h", "公裁：是否打出一张手牌代替判定牌？",
-                        card => game.checkMod(card, player, "unchanged", "cardRespondable", player) !== false
+                        (card, player) => game.checkMod(card, player, "unchanged", "cardRespondable", player) !== false
                     )
                     .set("ai", card => 6 - get.value(card));
                 if (!result.bool) return;

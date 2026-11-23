@@ -663,7 +663,7 @@ const guozhanskills = {
         filter(event, player) { return event.player != player && event.targets && event.targets.length == 1; },
         content() {
             'step 0'
-            player.chooseTarget('青叶青叶青：选择一名其他角色', (card, player, target) => target != player).set('ai', target => get.attitude(target, player));
+            player.chooseTarget('青叶青叶青：选择一名其他角色', (card, player, target) => target != player).set('ai', target => get.attitude(target, _status.event.player));
             'step 1'
             if (!result.bool) return event.finish(); event.target = result.targets[0];
             if (event.target.isUnseen && !event.target.isUnseen() && event.target.group != player.group) player.chooseToDiscard('he', 1, true);

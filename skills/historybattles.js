@@ -168,7 +168,7 @@ const historybattles = {
             player.chooseTarget(get.prompt2('u47_huxi'), function (card, player, target) {
                 return target.hasSkill('u47_xinbiao_hp');
             }).set('ai', target => {
-                return lib.skill.u47_huxi.getTargetValue(player, target);
+                return lib.skill.u47_huxi.getTargetValue(_status.event.player, target);
             });
             'step 1'
             if (result.bool) {
@@ -602,6 +602,7 @@ const historybattles = {
                         }
                         return target.getExpansions('Z').length;
                     }).set('targetprompt', ['移走Z', '获得Z']).set('multitarget', true).set('ai', target => {
+                        var player = _status.event.player;
                         if (!ui.selected.targets.length) {
                             if (get.attitude(player, target) < 0) { return -get.attitude(player, target) }
                             else if (target.getExpansions('Z').length > 1 && player.getExpansions('Z').length < 1) {
@@ -1607,7 +1608,7 @@ const historybattles = {
                     [1, num], function (card, player, target) {
                         return _status.event.targets.includes(target);
                     }).set('ai', function (target) {
-                        return -get.attitude(target, player);
+                        return -get.attitude(target, _status.event.player);
                     }).set('targets', trigger.targets);
             }
             'step 2'
@@ -2145,12 +2146,9 @@ const historybattles = {
             trigger.cancel();
             "step 2"
             player.chooseTarget(get.prompt("guochuan"), "你可以选择一个目标令其承受此伤害并摸牌", function (card, player, target) {
-                //game.log("过穿选择目标" + target.name + (get.distance(player, target) <= 1) + (target != trigger.source));
-                return player != target && get.distance(player, target) <= 1 && target != trigger.source;
-            }).set('ai', function (target) {
+                return player != target && get.distance(player, target) <= 1 && target != get.event("damageSource");
+            }).set("damageSource", trigger.source || null).set('ai', function (target) {
                 var att = get.attitude(_status.event.player, target);
-                var trigger = _status.event.getTrigger();
-                var eff = get.damageEffect(target, trigger.source, target);
                 if (att == 0) return 0.1;
                 return -att;
             });

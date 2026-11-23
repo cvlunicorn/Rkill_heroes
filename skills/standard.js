@@ -658,7 +658,7 @@ const standard = {
             player.chooseTarget("请选择目标,视为使用【万箭齐发】", [1, Infinity], function (card, player, target) {
                 return player != target;
             }).set("ai", function (target) {
-                return -get.attitude(player, target);
+                return -get.attitude(_status.event.player, target);
             });
             "step 5"
             if (result.targets && result.targets.length > 0) {
@@ -1207,7 +1207,7 @@ const standard = {
             player.chooseTarget(get.prompt2('qijianshashou'), function (card, player, target) {
                 return player.canCompare(target);
             }).set('ai', function (target) {
-                return -get.attitude(player, target) - 1;
+                return -get.attitude(_status.event.player, target) - 1;
             });
             'step 1'
             if (result.bool) {

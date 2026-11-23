@@ -412,7 +412,7 @@ const others = {
                             if (target.hasSkillTag("nogain")) att /= 10;
                             if (name === "sha" && target.hasSha()) att /= 5;
                             if (name === "wuxie" && target.needsToDiscard(_status.event.cards)) att /= 5;
-                            return att / (1 + get.distance(player, target, "absolute"));
+                            return att / (1 + get.distance(_status.event.player, target, "absolute"));
                         })
                         .set("cards", trigger.cards);
                     "step 1";
@@ -2932,11 +2932,11 @@ const others = {
             player.chooseTarget("赫尔戈兰湾的初阵：选择一名角色", true).set("ai", function (target) {
                 var player = _status.event.player;
                 var att = get.attitude(player, target);
-                for (var i of event.discardCards) {
-                    if (i.name == "sha" || i.name == "juedou" || i.name == "sheji9" || i.name == "juedouba9") { return -att + 5; }
-                }
+                if (_status.event.hasAttackCard) return -att + 5;
                 return att + 5;
-            }).set("event.discardCards", event.discardCards);
+            }).set("hasAttackCard", event.discardCards.some(function (card) {
+                return card.name == "sha" || card.name == "juedou" || card.name == "sheji9" || card.name == "juedouba9";
+            }));
             "step 2"
             if (!result.bool || !result.targets || !result.targets.length) {
                 event.finish();
