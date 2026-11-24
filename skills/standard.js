@@ -2127,21 +2127,171 @@ const standard = {
             const parent = event?.getParent?.('chooseToUse');
             return parent?.name === 'chooseToUse' ? parent : event;
         },
+        // 仅限失血换虚拟牌：随机资源/后续铺垫不等于即时有效伤害。
+        // 使用字符串表，不读取未开启卡包的卡牌对象；美化牌并不都设置autoViewAs。
+        resourceWeights: {
+            wuzhong: [0.55, 8], ewaibuji9: [0.55, 8],
+            wugu: [0.6, 12], huangjiaxunyou9: [0.6, 12], jiakonglishi9: [0.6, 12],
+            huhangyuanhu9: [0.8, 9],
+            tiesuo: [0.65, 10], zuihoudeduiyou9: [0.6, 10],
+        },
+        resourceValue(player, name, value) {
+            if (!Number.isFinite(value)) return 0;
+            // 不把负收益折成较小的惩罚，也不影响未列入的即时控制/伤害牌。
+            if (value <= 0) return value;
+            const info = lib.skill.jujianmengxiang;
+            const effectiveName = get.info({ name })?.autoViewAs || name;
+            const weight = info.resourceWeights[name] || info.resourceWeights[effectiveName];
+            return weight ? Math.min(value * weight[0], weight[1]) : value;
+        },
         // getUseValue 按合法目标和次数限制估价；无目标牌只计算使用者收益。
         cardValue(player, name) {
+            if (!lib.card[name]) return 0;
             const card = { name, isCard: true };
             // 桃（含自动转为桃的快修）只能补回本次支付的体力，没有净回血。
             // 手动选择仍合法；AI不把这次独立回血的通用倍率当成技能收益。
             if (name === 'tao' || get.info(card)?.autoViewAs === 'tao') return 0;
+            if (name === 'sha' || get.info(card)?.autoViewAs === 'sha') {
+                // 通用杀的effect倍率不是命中概率，低血空手倍率也不是击杀。
+                // 技能单独限制愿意支付的体力收益；只查询观察者可知的响应概率。
+                let best = 0;
+                for (const target of game.filterPlayer()) {
+                    if (get.attitude(player, target) >= 0 || !player.canUse(card, target, true, true)) continue;
+                    const effect = get.effect(target, card, player, player);
+                    if (!(effect > 0)) continue;
+                    const direct = player.hasSkillTag('directHit_ai', true, { target, card }, true);
+                    const odds = direct ? 0 : target.mayHaveShan(player, 'use', [], 'odds');
+                    const hit = direct ? 0.85 : 1 - Math.max(0, Math.min(1, Number.isFinite(odds) ? odds : 1));
+                    const damage = player.hasSkill?.('jiu') && !target.hasSkillTag('filterDamage', null, { player, card, jiu: true }) ? 2 : 1;
+                    const armor = Math.max(0, target.hujia || 0);
+                    const lethal = target.hp + armor <= damage;
+                    // 濒死不等于死亡：不假定敌方无桃，也不因潜在击杀豁免生存门槛。
+                    best = Math.max(best, Math.min(effect, lethal ? 20 : 10) * hit * (armor >= damage ? 0.35 : 1));
+                }
+                return best;
+            }
             const value = get.info(card)?.notarget
                 ? get.effect(undefined, card, player, player)
                 : player.getUseValue(card, true, true);
-            return Number.isFinite(value) ? value : 0;
+            return lib.skill.jujianmengxiang.resourceValue(player, name, value);
+        },
+        // 保守估计回合末留牌：不把尚未执行的出牌/摸到桃当成必然发生。
+        survival(player) {
+            const hp = player.hp - 1;
+            const limit = player.getHandcardLimit();
+            let afterLimit = Math.max(0, hp);
+            for (const mod of ['maxHandcardBase', 'maxHandcard', 'maxHandcardFinal']) {
+                const modified = game.checkMod(player, afterLimit, mod, player);
+                if (typeof modified === 'number') afterLimit = modified;
+            }
+            afterLimit = Math.max(0, Math.min(limit, afterLimit));
+            const skipDiscard = player.hasSkillTag('noPhaseDiscard') || player.skipList?.includes('phaseDiscard');
+            const cards = player.getCards('h').map(card => {
+                const name = get.info(card)?.autoViewAs || get.name(card, player);
+                // 闪的响应实际走chooseToUse；phaseUse中的cardRespondable会直接返回true。
+                const enabled = !lib.filter.cardEnabled || lib.filter.cardEnabled(card, player, 'forceEnable');
+                const respond = enabled && (!lib.filter.cardRespondable || lib.filter.cardRespondable(card, player)) &&
+                    game.checkMod(card, player, 'unchanged', 'cardRespondable', player) !== false;
+                const save = enabled && (!lib.filter.cardSavable || lib.filter.cardSavable(card, player, player));
+                const defense = name === 'shan' && respond ? 0.85 : name === 'tao' && save ? 0.9 :
+                    name === 'jiu' && save ? 0.7 : name === 'wuxie' && respond ? 0.35 : name === 'sha' && respond ? 0.15 : 0;
+                const value = get.value(card, player);
+                const useful = get.useful ? get.useful(card, player) : value;
+                const ignored = game.checkMod(card, player, false, 'ignoredHandcard', player) === true;
+                const discardable = !lib.filter.cardDiscardable || lib.filter.cardDiscardable(card, player, 'phaseDiscard');
+                return { defense, dodge: name === 'shan', response: respond ? name : '', save: (name === 'tao' || name === 'jiu') && save,
+                    ignored, discardable, useful: Number.isFinite(useful) ? useful : 0,
+                    value: Number.isFinite(value) ? Math.max(0, value) : 0 };
+            });
+            // phaseDiscard默认用get.unuseful选弃牌。ignored只免计数，不保证不会被弃。
+            const count = cards.filter(card => !card.ignored).length;
+            const discardable = cards.filter(card => card.discardable).sort((a, b) => a.useful - b.useful || b.defense - a.defense);
+            const beforeDiscard = skipDiscard ? 0 : Math.max(0, count - Math.floor(limit));
+            const afterDiscard = skipDiscard ? 0 : Math.max(0, count - Math.floor(afterLimit));
+            const discarded = discardable.slice(0, afterDiscard);
+            const kept = cards.filter(card => !discarded.includes(card));
+            const discardCost = discardable.slice(beforeDiscard, afterDiscard).reduce((sum, card) => sum + card.value, 0);
+            const dodge = kept.filter(card => card.dodge).reduce((sum, card) => sum + card.defense, 0);
+            let defense = kept.filter(card => !card.dodge).reduce((sum, card) => sum + card.defense, 0);
+            let pressure = 0, dodgeable = 0;
+            const knownHits = [];
+            for (const enemy of game.filterPlayer()) {
+                const attitude = get.attitude(player, enemy);
+                if (enemy === player || attitude > 0 || enemy.isTurnedOver() || enemy.hasSkillTag('skipPhaseUse')) continue;
+                // 下次出牌阶段还会摸牌，不因眼下空手或本回合用完杀就当成无威胁。
+                const inRange = lib.card.sha ? enemy.canUse({ name: 'sha', isCard: true }, player, true, false) : enemy.inRange(player);
+                let threat = inRange ? 0.75 : 0.2;
+                threat += Math.min(0.5, enemy.countCards('h') * 0.08);
+                const boosted = inRange && enemy.hasSkillTag('damageBonus', true, { target: player, card: { name: 'sha' } });
+                const direct = enemy.hasSkillTag('directHit_ai', true, { target: player, card: { name: 'sha' } }, true);
+                if (boosted) threat += 0.75;
+                const knownCards = enemy.getKnownCards(player);
+                const knownSha = knownCards.filter(card => (get.info(card)?.autoViewAs || get.name(card, enemy)) === 'sha').length;
+                if (inRange) {
+                    const usable = lib.card.sha && enemy.getCardUsable ? enemy.getCardUsable('sha', true) : 1;
+                    const known = knownCards.filter(card => {
+                        const name = get.info(card)?.autoViewAs || get.name(card, enemy);
+                        return name === 'sha' && (!lib.filter.cardEnabled || lib.filter.cardEnabled(card, enemy));
+                    }).length;
+                    const attacks = Math.min(known, usable);
+                    const bypassArmor = enemy.hasSkillTag('jueqing', false, player);
+                    for (let i = 0; i < attacks; i++) knownHits.push({ damage: boosted ? 2 : 1, direct, bypassArmor, response: 'shan', required: 1 });
+                    // 即使杀尚未明置，也不把公开的连弩和多手牌当成只会攻击一次。
+                    if (usable > 1) threat += Math.min(3, Math.max(attacks - 1, (enemy.countCards('h') - 1) * 0.5)) * 0.9;
+                }
+                for (const card of knownCards) {
+                    const name = get.info(card)?.autoViewAs || get.name(card, enemy);
+                    const duel = name === 'juedou' || name === 'juedouba9';
+                    if ((!duel && name !== 'nanman' && name !== 'wanjian') || !enemy.canUse(card, player, true, false)) continue;
+                    knownHits.push({ damage: 1, direct: enemy.hasSkillTag('directHit_ai', true, { target: player, card }, true),
+                        bypassArmor: enemy.hasSkillTag('jueqing', false, player), trick: true,
+                        response: name === 'wanjian' ? 'shan' : 'sha', required: duel ? knownSha + 1 : 1 });
+                    threat += 0.75;
+                }
+                if (attitude === 0) threat *= 0.35;
+                pressure += threat;
+                if (inRange && !direct) dodgeable += Math.min(threat, 0.75 + enemy.countCards('h') * 0.08);
+            }
+            defense += Math.min(dodge, dodgeable);
+            const responses = { shan: 0, sha: 0, wuxie: 0 };
+            for (const card of kept) if (card.response in responses) responses[card.response]++;
+            let bypassDamage = 0;
+            const knownDamage = knownHits.sort((a, b) => Number(b.bypassArmor) - Number(a.bypassArmor) || b.damage - a.damage).reduce((sum, hit) => {
+                if (hit.trick && responses.wuxie > 0) { responses.wuxie--; return sum; }
+                if (!hit.direct && responses[hit.response] >= hit.required) { responses[hit.response] -= hit.required; return sum; }
+                if (hit.bypassArmor) bypassDamage += hit.damage;
+                return sum + hit.damage;
+            }, 0);
+            const armor = player.hasSkillTag('nohujia') ? 0 : Math.max(0, player.hujia || 0);
+            const saves = kept.filter(card => card.save).reduce((sum, card) => sum + card.defense, 0);
+            const reserve = hp + armor + defense - pressure;
+            return {
+                afterLimit, defense, pressure, discardCost, knownDamage,
+                unsafe: hp <= 0 || reserve < 0.75 || bypassDamage + Math.max(0, knownDamage - bypassDamage - armor) >= hp + saves,
+                cost: discardCost + Math.max(0, pressure - defense) * (hp <= 1 ? 5 : hp === 2 ? 3 : 1),
+            };
+        },
+        score(player, name, survival) {
+            const info = lib.skill.jujianmengxiang;
+            if (player.hp <= 1 || !lib.card[name]) return -Infinity;
+            const card = { name, isCard: true };
+            const effectiveName = get.info(card)?.autoViewAs || name;
+            if (player.hp <= 2) {
+                // 决斗可能在当前结算中反伤；不能用支付前的体力/应杀估价冒险。
+                if (effectiveName === 'juedou' || name === 'juedouba9') return -Infinity;
+                if (get.tag(card, 'damage') && game.filterPlayer().some(target => target !== player &&
+                    player.canUse(card, target, true, true) &&
+                    (target.hasSkillTag('maixie_defend') || target.hasSkill?.('ganglie_gai')))) return -Infinity;
+            }
+            survival = survival || info.survival(player);
+            if (survival.unsafe) return -Infinity;
+            return info.cardValue(player, name) - info.hpValue(player) - survival.cost;
         },
         hpValue(player) {
             // 代价先于虚拟牌结算；最后一点体力无法安全支付，不能把未确认的救援算作收益。
-            // 这不是旧版 hp<3 门槛：两点体力及以上仍完全按真实净收益决策。
+            // 两点体力及以上另由score检查支付后的防御和敌方压力。
             if (player.hp <= 1) return Infinity;
+            if (!lib.card.losehp) return 7.5 * (player.hp === 2 ? 1.8 : player.hp === 4 ? 0.9 : player.hp === 5 ? 0.8 : player.hp > 5 ? 0.6 : 1);
             // losehp 保留低血量风险与技能修正，但抵消 get.effect 对手牌数的通用倍率。
             // 手牌多/装甲厚不能降低主动失去体力的成本；失血并不需要突破防御牌。
             const lossEffect = get.effect(player, { name: 'losehp', isCard: true }, player, player);
@@ -2158,6 +2308,7 @@ const standard = {
                 ? (useEvent._backup?.filterCard || useEvent.filterCard || lib.filter.filterCard)
                 : lib.filter.filterCard;
             return lib.inpile.filter(name => {
+                if (!lib.card[name]) return false;
                 const type = get.type(name);
                 const card = { name, isCard: true };
                 return (type === 'trick' || type === 'basic') &&
@@ -2172,9 +2323,10 @@ const standard = {
             const info = lib.skill.jujianmengxiang;
             const names = info.availableNames(event, player);
             if (!names.length) return -1;
-            let best = 0;
-            for (const name of names) best = Math.max(best, info.cardValue(player, name));
-            return best - info.hpValue(player);
+            const survival = info.survival(player);
+            let best = -Infinity;
+            for (const name of names) best = Math.max(best, info.score(player, name, survival));
+            return best;
         },
         audio: "ext:舰R牌将/audio/skill:true",
         enable: "phaseUse",
@@ -2208,7 +2360,7 @@ const standard = {
                 const name = button?.link?.[2];
                 const info = lib.skill.jujianmengxiang;
                 if (!name || !info.availableNames(_status.event, player).includes(name)) return -1;
-                return info.cardValue(player, name) - info.hpValue(player) - info.activateThreshold;
+                return info.score(player, name) - info.activateThreshold;
             },
             backup(links, player) {
                 return {
