@@ -3,6 +3,126 @@ import { lib, game, ui, get, ai, _status } from '../../../noname.js';
 import { knownHandCards, isAttack, exchangePlan } from './sharedAI.js';
 
 const unfulfilledambition = {
+    sp_duyiliao_zhizi: {
+        trigger: { player: 'phaseBegin' },
+        direct: true,
+        filter(event, player) {
+            return player.getCards('he').reduce((sum, card) => sum + (get.number(card, player) || 0), 0) > 10 &&
+                game.hasPlayer(current => current !== player);
+        },
+        isMalta(target) {
+            return [target.name, target.name1, target.name2].some(name => name &&
+                (/^(gz_)?(sp_|mist_)?maerta_R$/.test(name) || /^(SP|MIST)?马耳他$/.test(lib.translate[name] || '')));
+        },
+        async content(event, trigger, player) {
+            const result = await player.chooseCardTarget({
+                prompt: '质子：将点数和大于10的任意张牌交给一名其他角色',
+                position: 'he',
+                selectCard: [1, Infinity],
+                filterCard: true,
+                filterTarget(card, player, target) { return target !== player; },
+                filterOk() {
+                    return ui.selected.cards.reduce((sum, card) => sum + (get.number(card, _status.event.player) || 0), 0) > 10;
+                },
+                ai1(card) {
+                    const player = _status.event.player;
+                    if (ui.selected.cards.reduce((sum, card) => sum + (get.number(card, player) || 0), 0) > 10) return 0;
+                    return (get.number(card, player) || 0) - get.value(card, player) / 2;
+                },
+                ai2(target) { return get.attitude(_status.event.player, target); },
+            }).forResult();
+            if (!result.bool) return;
+            const target = result.targets[0];
+            player.logSkill('sp_duyiliao_zhizi', target);
+            await player.give(result.cards, target);
+            if (!player.isIn()) return;
+            player.storage.sp_duyiliao_zhizi_shield = target;
+            player.addTempSkill('sp_duyiliao_zhizi_shield', { player: 'phaseBefore' });
+            player.syncStorage('sp_duyiliao_zhizi_shield');
+            player.markSkill('sp_duyiliao_zhizi_shield');
+            for (const malta of game.filterPlayer(current => lib.skill.sp_duyiliao_zhizi.isMalta(current))) {
+                await malta.draw(result.cards.length);
+            }
+        },
+        subSkill: {
+            shield: {
+                charlotte: true,
+                mark: true,
+                marktext: '质',
+                onremove: true,
+                intro: { content(storage) { return '至下回合开始，不能成为与' + get.translation(storage) + '势力不同的角色使用牌的目标。'; } },
+                mod: {
+                    targetEnabled(card, player, target) {
+                        const recipient = target.storage.sp_duyiliao_zhizi_shield;
+                        if (recipient && player.group !== recipient.group) return false;
+                    },
+                },
+            },
+        },
+    },
+    sp_duyiliao_xingyunzhijian: {
+        nobracket: true,
+        forced: true,
+        trigger: { player: ['useCardBefore', 'respondBefore'], target: 'useCardToPlayer' },
+        priority: 100,
+        equipment(slot) {
+            // 只从本局牌堆的已注册装备抽取，复用原装备技能，不制造实体装备或触发装卸效果。
+            return lib.inpile.filter(name => lib.card[name]?.subtype === 'equip' + slot &&
+                lib.card[name].skills?.some(skill => lib.skill[skill]));
+        },
+        filter(event, player, name) {
+            const slot = name === 'useCardToPlayer' ? 2 : 1;
+            if (slot === 1 ? event.card?.name !== 'sha' : !get.tag(event.card, 'damage')) return false;
+            if (!player.hasEmptySlot(slot)) return false;
+            const root = slot === 2 ? event.getParent('useCard') : event;
+            return !root._duyiliaoLucky?.includes(player.playerid + ':' + slot) &&
+                lib.skill.sp_duyiliao_xingyunzhijian.equipment(slot).length > 0;
+        },
+        async content(event, trigger, player) {
+            const skill = lib.skill.sp_duyiliao_xingyunzhijian;
+            const slot = event.triggername === 'useCardToPlayer' ? 2 : 1;
+            const root = slot === 2 ? trigger.getParent('useCard') : trigger;
+            const key = player.playerid + ':' + slot;
+            (root._duyiliaoLucky ||= []).push(key);
+            const name = skill.equipment(slot).randomGet();
+            const token = get.id();
+            const frames = player.storage.sp_duyiliao_xingyunzhijian || [];
+            frames.push({ slot, name, token });
+            player.storage.sp_duyiliao_xingyunzhijian = frames;
+            skill.refresh(player, slot);
+            game.log(player, '本次牌结算期间获得', '#g' + get.translation(name), '的效果');
+            const cleanup = game.createEvent('sp_duyiliao_lucky_cleanup', false);
+            cleanup.player = player;
+            cleanup.luckyToken = token;
+            cleanup.luckySlot = slot;
+            event.next.remove(cleanup);
+            root.after.push(cleanup);
+            cleanup.setContent(async function (event, trigger, player) {
+                const frames = player.storage.sp_duyiliao_xingyunzhijian || [];
+                player.storage.sp_duyiliao_xingyunzhijian = frames.filter(frame => frame.token !== event.luckyToken);
+                lib.skill.sp_duyiliao_xingyunzhijian.refresh(player, event.luckySlot);
+            });
+        },
+        refresh(player, slot) {
+            const key = 'sp_duyiliao_lucky_' + slot;
+            player.removeAdditionalSkill(key);
+            const frames = player.storage.sp_duyiliao_xingyunzhijian || [];
+            const frame = frames.filter(frame => frame.slot === slot).at(-1);
+            if (frame) player.addAdditionalSkill(key, lib.card[frame.name].skills);
+            player.syncStorage('sp_duyiliao_xingyunzhijian');
+            if (frames.length) player.markSkill('sp_duyiliao_xingyunzhijian');
+            else player.unmarkSkill('sp_duyiliao_xingyunzhijian');
+        },
+        onremove(player) {
+            delete player.storage.sp_duyiliao_xingyunzhijian;
+            player.removeAdditionalSkill('sp_duyiliao_lucky_1');
+            player.removeAdditionalSkill('sp_duyiliao_lucky_2');
+        },
+        marktext: '幸',
+        intro: {
+            content(storage) { return (storage || []).map(frame => get.translation(frame.name)).join('、') + '（本次牌结算期间）'; },
+        },
+    },
     sp_aobannong_tudoulei: (() => {
         const id = 'sp_aobannong_tudoulei';
         const categories = ['基本牌', '普通锦囊牌', '延时锦囊牌', '武器牌', '防具牌', '坐骑牌', '宝物牌'];

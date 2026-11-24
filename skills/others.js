@@ -1,6 +1,89 @@
 import { lib, game, ui, get, ai, _status } from '../../../noname.js';
 
 const others = {
+    chire_zhangxun: {
+        nobracket: true,
+        trigger: { player: 'useCardAfter' },
+        forced: true,
+        marktext: '巡',
+        intro: { content(storage) { return '已记录：' + (storage?.length ? storage.map(suit => get.translation(suit)).join('、') : '无'); } },
+        onremove: true,
+        filter(event, player) {
+            const suit = get.suit(event.card);
+            return ['spade', 'heart', 'club', 'diamond'].includes(suit) && !player.getStorage('chire_zhangxun').includes(suit);
+        },
+        async content(event, trigger, player) {
+            player.markAuto('chire_zhangxun', [get.suit(trigger.card)]);
+            const count = player.getStorage('chire_zhangxun').length;
+            if (count === 2 && game.hasPlayer(target => target !== player && target.countGainableCards(player, 'he') > 0)) {
+                const result = await player.chooseTarget('彰巡：获得一名其他角色的一张牌', true,
+                    (card, player, target) => target !== player && target.countGainableCards(player, 'he') > 0)
+                    .set('ai', target => get.effect(target, { name: 'shunshou_copy2' }, _status.event.player, _status.event.player)).forResult();
+                if (result.bool) await player.gainPlayerCard(result.targets[0], 'he', true);
+            } else if (count === 4) {
+                if (game.hasPlayer(target => target !== player)) {
+                    const result = await player.chooseTarget('彰巡：令一名其他角色失去1点体力', true,
+                        (card, player, target) => target !== player)
+                        .set('ai', target => get.effect(target, { name: 'losehp' }, _status.event.player, _status.event.player)).forResult();
+                    if (result.bool) await result.targets[0].loseHp();
+                }
+                player.unmarkAuto('chire_zhangxun', player.getStorage('chire_zhangxun').slice());
+            }
+        },
+    },
+    weishan_xunpu: {
+        nobracket: true,
+        trigger: { player: 'phaseJieshuBegin' },
+        direct: true,
+        filter(event, player) { return player.countCards('h') < player.hp; },
+        neighbors(player) {
+            return [...new Set([player, player.getNext(), player.getPrevious()])].filter(target => target?.isIn());
+        },
+        async content(event, trigger, player) {
+            const targets = lib.skill.weishan_xunpu.neighbors(player).sortBySeat(player);
+            const result = await player.chooseControl('各摸一张牌', '各弃置一张牌', 'cancel2')
+                .set('prompt', '巡浦：你和与你相邻的角色各摸一张牌或各弃置一张牌')
+                .set('xunpuTargets', targets)
+                .set('ai', () => {
+                    const evt = _status.event, player = evt.player;
+                    const draw = evt.xunpuTargets.reduce((sum, target) => sum + get.attitude(player, target), 0);
+                    const discard = evt.xunpuTargets.reduce((sum, target) => sum - (target.countDiscardableCards(target, 'he') ? get.attitude(player, target) : 0), 0);
+                    return Math.max(draw, discard) <= 0 ? 'cancel2' : draw >= discard ? '各摸一张牌' : '各弃置一张牌';
+                }).forResult();
+            if (result.control === 'cancel2') return;
+            player.logSkill('weishan_xunpu', targets);
+            for (const target of targets) {
+                if (!target.isIn()) continue;
+                if (result.control === '各摸一张牌') await target.draw();
+                else if (target.countDiscardableCards(target, 'he')) await target.chooseToDiscard('巡浦：弃置一张牌', 'he', true);
+            }
+        },
+    },
+    weishan_huangshui: {
+        nobracket: true,
+        trigger: { player: 'loseAfter', global: 'loseAsyncAfter' },
+        direct: true,
+        availableCards(event, player) {
+            return (event.getl(player)?.cards2 || []).filter(card => get.position(card, true) === 'd');
+        },
+        filter(event, player) {
+            return event.type === 'discard' && event.getlx !== false &&
+                lib.skill.weishan_huangshui.availableCards(event, player).length > 0 && game.hasPlayer(target => target !== player);
+        },
+        async content(event, trigger, player) {
+            const result = await player.chooseTarget('黄水：令一名其他角色选择获得你本次弃置的一张牌',
+                (card, player, target) => target !== player)
+                .set('ai', target => get.attitude(_status.event.player, target)).forResult();
+            if (!result.bool) return;
+            const target = result.targets[0];
+            const cards = lib.skill.weishan_huangshui.availableCards(trigger, player);
+            if (!cards.length || !target.isIn()) return;
+            player.logSkill('weishan_huangshui', target);
+            const choice = await target.chooseButton(['黄水：选择获得一张牌', cards], true)
+                .set('ai', button => get.value(button.link, _status.event.player)).forResult();
+            if (choice.bool && target.isIn() && get.position(choice.links[0], true) === 'd') await target.gain(choice.links[0], 'gain2');
+        },
+    },
     tebiekongxi: {
         nobracket: true,
         audio: "ext:舰R牌将/audio/skill:true",

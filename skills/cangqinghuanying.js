@@ -1,5 +1,198 @@
 import { lib, game, ui, get, ai, _status } from '../../../noname.js';
 const cangqinghuanying = {
+    mist_zuiqiangquzhujian: {
+        nobracket: true,
+        locked: true,
+        trigger: { player: 'judge' },
+        direct: true,
+        filter(event, player) {
+            return event.getParent().name === 'dajiaoduguibi' && !player.hasSkill('mist_zuiqiangquzhujian_used');
+        },
+        async content(event, trigger, player) {
+            const result = await player.chooseBool('最强驱逐舰：是否翻开牌堆顶的一张牌替换规避判定牌？')
+                .set('choice', trigger.judge(player.judging[0]) <= 0).forResult();
+            if (!result.bool) return;
+            player.logSkill('mist_zuiqiangquzhujian');
+            player.addTempSkill('mist_zuiqiangquzhujian_used', { global: 'phaseAfter' });
+            const card = get.cards()[0];
+            await game.cardsGotoOrdering(card).set('relatedEvent', trigger);
+            const old = player.judging[0];
+            if (old.clone) {
+                old.clone.classList.remove('thrownhighlight');
+                game.broadcast(function (card) { if (card.clone) card.clone.classList.remove('thrownhighlight'); }, old);
+                game.addVideo('deletenode', player, get.cardsInfo([old.clone]));
+            }
+            await game.cardsDiscard(old);
+            player.judging[0] = card;
+            player.$throw(card);
+            game.log(player, '将规避判定牌改为', card);
+        },
+        subSkill: { used: { charlotte: true } },
+    },
+    mist_wanduoshanying: {
+        nobracket: true,
+        // judgeAfter 晚于其他改判技能，取最终判定结果；规避随后按同一结果打出闪。
+        trigger: { player: 'judgeAfter' },
+        direct: true,
+        eligible(target) {
+            if (target.hasSkill('quzhudd')) return true;
+            if (target.group === 'IJN' && (target.hasSkill('hangmucv') || target.hasSkill('qingmu'))) return true;
+            return target.hasSkill('cangqinghuanying1') || [target.name, target.name1, target.name2]
+                .some(name => lib.character[name]?.[4]?.includes('fleet1'));
+        },
+        filter(event) {
+            return event.getParent().name === 'dajiaoduguibi' && event.result?.judge > 0 &&
+                game.hasPlayer(target => lib.skill.mist_wanduoshanying.eligible(target));
+        },
+        async content(event, trigger, player) {
+            const result = await player.chooseTarget('萬朶山樱：令一名驱逐舰、日系航母或第一舰队成员获得一枚“樱”',
+                (card, player, target) => lib.skill.mist_wanduoshanying.eligible(target))
+                .set('ai', target => get.attitude(_status.event.player, target)).forResult();
+            if (!result.bool) return;
+            const target = result.targets[0];
+            player.logSkill('mist_wanduoshanying', target);
+            target.addSkill('mist_ying');
+            target.addMark('mist_ying', 1);
+        },
+    },
+    mist_ying: {
+        charlotte: true,
+        marktext: '樱',
+        intro: { content: 'mark' },
+        onremove: true,
+        trigger: { player: ['useCard1', 'respond'] },
+        // 晚于“烈火的瞬间”等固有属性，持有者仍能选择消耗樱改成雷杀。
+        priority: -5,
+        filter(event, player) { return event.card?.name === 'sha' && player.countMark('mist_ying') > 0; },
+        prompt: '是否弃置一枚“樱”，将此【杀】改为雷【杀】？',
+        check(event, player) {
+            if (event.name === 'respond' || game.hasNature(event.card, 'thunder')) return false;
+            const thunder = get.autoViewAs({ name: 'sha', nature: 'thunder' });
+            return (event.targets || []).reduce((n, target) => n + get.effect(target, thunder, player, player) -
+                get.effect(target, event.card, player, player), 0) > 0;
+        },
+        async content(event, trigger, player) {
+            player.removeMark('mist_ying', 1);
+            // respond 可直接持有实体牌，先构造事件牌，避免回收后属性永久残留。
+            if (get.itemtype(trigger.card) === 'card') trigger.card = new lib.element.VCard(trigger.card, trigger.cards);
+            game.setNature(trigger.card, 'thunder');
+            game.log(player, '将', trigger.card, '改为雷属性');
+        },
+    },
+    mist_jiaohui: {
+        nobracket: true,
+        forced: true,
+        trigger: { source: 'dieAfter' },
+        shipTypes: ['hangmucv', 'qiantingss', 'fangqu', 'daoqu', 'daoxun', 'zhongpao', 'qingmu', 'buji', 'yaosai', 'hangxun', 'leixun', 'zhanliebb', 'qingxuncl', 'zhongxunca', 'quzhudd'],
+        getTypes(target) {
+            // 死亡清理已移除技能，优先使用武将登记的舰种；双将沿用主将舰种口径。
+            const info = lib.character[target.name1 || target.name];
+            const registered = info?.[3] || [];
+            const types = lib.skill.mist_jiaohui.shipTypes;
+            return types.filter(type => registered.includes(type) || target.hasSkill(type));
+        },
+        filter(event) { return lib.skill.mist_jiaohui.getTypes(event.player).length > 0; },
+        async content(event, trigger, player) {
+            const counts = player.storage.mist_jiaohui || {};
+            for (const type of lib.skill.mist_jiaohui.getTypes(trigger.player)) counts[type] = (counts[type] || 0) + 1;
+            player.storage.mist_jiaohui = counts;
+            player.syncStorage('mist_jiaohui');
+            player.markSkill('mist_jiaohui');
+        },
+        marktext: '诲',
+        onremove: true,
+        intro: {
+            content(storage) {
+                return Object.entries(storage || {}).map(([type, count]) => '对' + get.translation(type) + '造成的伤害+' + count).join('<br>');
+            },
+        },
+        group: 'mist_jiaohui_damage',
+        subSkill: {
+            damage: {
+                forced: true,
+                trigger: { source: 'damageBegin1' },
+                filter(event, player) {
+                    return lib.skill.mist_jiaohui.getTypes(event.player).some(type => player.storage.mist_jiaohui?.[type] > 0);
+                },
+                async content(event, trigger, player) {
+                    trigger.num += Math.max(...lib.skill.mist_jiaohui.getTypes(trigger.player).map(type => player.storage.mist_jiaohui?.[type] || 0));
+                },
+            },
+        },
+    },
+    mist_liehuodeshunjian: {
+        nobracket: true,
+        forced: true,
+        trigger: { player: 'useCard1' },
+        priority: 10,
+        filter(event) { return event.card?.name === 'sha'; },
+        async content(event, trigger) { game.setNature(trigger.card, 'fire'); },
+    },
+    mist_jianshou: {
+        zhuSkill: true,
+        enable: 'phaseUse',
+        filter(event, player) { return player.hasZhuSkill('mist_jianshou') && !player.isTurnedOver(); },
+        selectTarget: [0, 2],
+        filterTarget: true,
+        multitarget: true,
+        multiline: true,
+        async content(event, trigger, player) {
+            await player.turnOver();
+            for (const target of event.targets) {
+                if (!target.isIn()) continue;
+                target.addSkill('mist_xun');
+                target.addMark('mist_xun', 1);
+            }
+        },
+        ai: {
+            order: 1,
+            result: {
+                player(player) { return player.hp <= 2 && player.isDamaged() ? 0 : -1; },
+                target(player, target) { return target.isDamaged() && target.countMark('mist_xun') < target.getDamagedHp() ? 2 : 0.2; },
+            },
+        },
+        group: 'mist_jianshou_recover',
+        subSkill: {
+            recover: {
+                forced: true,
+                zhuSkill: true,
+                trigger: { global: 'recoverAfter' },
+                filter(event, player) {
+                    return event.getParent().name === 'mist_xun' && event.num > 0 && player.hasZhuSkill('mist_jianshou');
+                },
+                async content(event, trigger, player) { await player.recover(); },
+            },
+        },
+    },
+    mist_waijiao: {
+        enable: 'phaseUse',
+        position: 'h',
+        filterCard: true,
+        selectCard: 1,
+        filterTarget: true,
+        check(card) { return 7 - get.value(card); },
+        async content(event) {
+            event.target.addSkill('mist_xun');
+            event.target.addMark('mist_xun', 1);
+        },
+        ai: {
+            order: 3,
+            result: { target(player, target) { return target.isDamaged() && target.countMark('mist_xun') < target.getDamagedHp() ? 2 : 0; } },
+        },
+    },
+    mist_xun: {
+        charlotte: true,
+        enable: 'phaseUse',
+        marktext: '勋',
+        intro: { content: '共有#枚“勋”。出牌阶段可弃置一枚，回复1点体力。' },
+        onremove: true,
+        filter(event, player) { return player.countMark('mist_xun') > 0 && player.isDamaged(); },
+        async content(event, trigger, player) {
+            player.removeMark('mist_xun', 1);
+            await player.recover();
+        },
+        ai: { order: 2, result: { player: 1 } },
+    },
     shuqinzhiyin: {
         nobracket: true,
         audio: "ext:舰R牌将/audio/skill:true",
