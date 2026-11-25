@@ -129,6 +129,7 @@ const unfulfilledambition = {
         const slots = ['弃置的牌', '转化材料', '可转化类别一', '可转化类别二'];
         const defaults = ['基本牌', '普通锦囊牌', '延时锦囊牌', '武器牌'];
         return {
+            audio: 'ext:舰R牌将/audio/skill:true',
             enable: 'phaseUse',
             position: 'he',
             selectCard: 1,

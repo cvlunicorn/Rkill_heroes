@@ -233,12 +233,12 @@ var jianrjinji = {
 
         sp_huoaier_R: ['female', 'USN', 3, ['quzhudd', 'dajiaoduguibi', 'sp_huoaier_yeyan', 'sp_huoaier_cunsheng'], []],
         sp_aobannong_R: ['female', 'USN', 3, ['quzhudd', 'dajiaoduguibi', 'sp_aobannong_tudoulei'], []],
-        sp_kayue_duyiliao_R: ['female', 'RM', 4, ['zhanliebb', 'zhuangjiafh', 'sp_duyiliao_zhizi', 'sp_duyiliao_xingyunzhijian'], []],
-        mist_daofeng_R: ['female', 'IJN', 3, ['quzhudd', 'dajiaoduguibi', 'mist_zuiqiangquzhujian', 'mist_wanduoshanying'], []],
-        mist_junhe_R: ['female', 'IJN', 4, ['zhanliebb', 'zhuangjiafh', 'mist_jiaohui', 'mist_liehuodeshunjian'], []],
-        mist_luosifu_R: ['female', 'USN', 4, ['hangmucv', 'kaimuhangkong', 'mist_jianshou', 'mist_waijiao'], ['zhu']],
-        chire_R: ['female', 'ΒΜΦCCCP', 3, ['daoqu', 'fanjiandaodan', 'chire_zhangxun'], []],
-        weishan_R: ['female', 'OTHER', 3, ['daoqu', 'fanjiandaodan', 'weishan_xunpu', 'weishan_huangshui'], []],
+        sp_kayue_duyiliao_R: ['female', 'RM', 4, ['zhanliebb', 'zhuangjiafh', 'sp_duyiliao_zhizi', 'sp_duyiliao_xingyunzhijian'], ['des:卡约·杜伊里奥是意大利安德烈亚·多利亚级战列舰2号舰。她参加过第一次世界大战，并在二战中参与塔兰托战役、马耳他护航和西西里登陆等行动。意大利停战后，她与姐妹舰共同被编入意大利战后舰队，最终于1956年退役。']],
+        mist_daofeng_R: ['female', 'IJN', 3, ['quzhudd', 'dajiaoduguibi', 'mist_zuiqiangquzhujian', 'mist_wanduoshanying'], ['fleet1', 'des:岛风是日本海军岛风型驱逐舰首舰，也是日本海军建造的高速驱逐舰。她采用高航速设计并装备三座五联装鱼雷发射器，曾参加基斯卡撤退、马里亚纳海战、莱特湾海战等作战，1944年11月在奥尔莫克湾附近被美军击沉。']],
+        mist_junhe_R: ['female', 'IJN', 4, ['zhanliebb', 'zhuangjiafh', 'mist_jiaohui', 'mist_liehuodeshunjian'], ['fleet2', 'des:骏河是日本海军十三号型巡洋战舰的计划舰名之一，属于八八舰队扩张计划中的高速主力舰方案。该级原拟建造四艘，设计目标是在高速舰体上搭载强大主炮；受华盛顿海军条约影响，计划于开工前取消，骏河因此未能建成。']],
+        mist_luosifu_R: ['female', 'USN', 4, ['hangmucv', 'kaimuhangkong', 'mist_jianshou', 'mist_waijiao'], ['zhu', 'fleet3', 'des:罗斯福号是美国海军中途岛级航空母舰2号舰，以美国总统富兰克林·D·罗斯福命名。她于1945年服役，参加过地中海部署、越南战争及多次现代化改造，最终于1977年退役并在之后拆解。']],
+        chire_R: ['female', 'ΒΜΦCCCP', 3, ['daoqu', 'fanjiandaodan', 'chire_zhangxun'], ['des:炽热号是苏联海军57bis型导弹驱逐舰4号舰，装备“狗鱼”反舰导弹，是苏联第一代导弹驱逐舰的代表。她在服役后承担舰队防空与反舰任务，后因武器系统老化改装为57A型大型反潜舰，最终退役。']],
+        weishan_R: ['female', 'OTHER', 3, ['daoqu', 'fanjiandaodan', 'weishan_xunpu', 'weishan_huangshui'], ['des:蔚山号是韩国海军蔚山级护卫舰首舰，承担近海防御、反舰和巡逻任务。该级舰以较小吨位搭载反舰导弹与舰炮，构成韩国海军早期水面作战力量；蔚山号服役多年后退役并作为舰队历史的一部分保存。']],
         //新武将写在这行上面
         skilltest: ["male", "OTHER", 9, ["guanxing", "jujianmengxiang", "huodezhuangbei", "huodeyanshi", "paoxiao", "guankanpaidui"], ["forbidai", "des:测试用"]],
     },

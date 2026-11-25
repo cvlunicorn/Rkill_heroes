@@ -1,6 +1,7 @@
 import { lib, game, ui, get, ai, _status } from '../../../noname.js';
 const cangqinghuanying = {
     mist_zuiqiangquzhujian: {
+        audio: 'ext:舰R牌将/audio/skill:true',
         nobracket: true,
         locked: true,
         trigger: { player: 'judge' },
@@ -30,6 +31,7 @@ const cangqinghuanying = {
         subSkill: { used: { charlotte: true } },
     },
     mist_wanduoshanying: {
+        audio: 'ext:舰R牌将/audio/skill:true',
         nobracket: true,
         // judgeAfter 晚于其他改判技能，取最终判定结果；规避随后按同一结果打出闪。
         trigger: { player: 'judgeAfter' },
