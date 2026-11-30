@@ -4,7 +4,8 @@ import { lib, game, ui, get, _status } from '../../../noname.js';
 export const suoluomen = {
     shenguizaishi: {
         audio: false,
-        fixed: true, charlotte: true, superCharlotte: true, locked: true, nobracket: true,
+        // 持恒技免于常规技能封锁，但仍允许被移除。
+        charlotte: true, locked: false, nobracket: true,
         trigger: { global: ['roundStart', 'dying'] },
         forced: true,
         marktext: '鬼',
@@ -14,7 +15,7 @@ export const suoluomen = {
         subSkill: {
             discard: {
                 audio: false,
-                fixed: true, charlotte: true, superCharlotte: true,
+                charlotte: true,
                 enable: 'phaseUse',
                 filter(event, player) {
                     return player.countMark('shenguizaishi') > 0 &&
@@ -424,10 +425,8 @@ export const suoluomen = {
     },
     baleite: {
         audio: false,
-        fixed: true,
         charlotte: true,
-        superCharlotte: true,
-        locked: true,
+        locked: false,
         nobracket: true,
         trigger: { player: 'damageBegin4' },
         direct: true,
@@ -448,9 +447,8 @@ export const suoluomen = {
         group: 'baleite_start',
         subSkill: {
             start: {
-                fixed: true,
                 charlotte: true,
-                superCharlotte: true,
+                locked: false,
                 trigger: { global: ['gameStart', 'phaseBefore'] },
                 forced: true,
                 silent: true,
@@ -468,11 +466,9 @@ export const suoluomen = {
     },
     suoluomenmoshu: {
         audio: false,
-        // 旧引擎没有“持恒技”字段；使用其原生的不可移除、免封锁标志。
-        fixed: true,
+        // 持恒仅保护技能不失效，不阻止其他效果移除此技能。
         charlotte: true,
-        superCharlotte: true,
-        locked: true,
+        locked: false,
         nobracket: true,
         init(player) {
             game.broadcastAll(function (owner) { owner.classList.add('turnedover'); }, player);
@@ -551,8 +547,7 @@ export const suoluomen = {
         subSkill: {
             skip: {
                 charlotte: true,
-                fixed: true,
-                superCharlotte: true,
+                locked: false,
                 trigger: { player: 'turnOverBefore' },
                 forced: true,
                 silent: true,
