@@ -390,13 +390,21 @@ export const suoluomen = {
         },
         ai: {
             effect: {
-                target(card, source, target) {
-                    if (source !== _status.currentPhase || source === target || get.attitude(target, source) <= 0 ||
+                // 只影响出牌选目标，不把已经兑现的换座收益计入伤害/响应评分。
+                // 不设置卖血标签：拉菲有闪时仍正常响应。
+                target_use(card, source, target, current, isLink) {
+                    if (isLink || source === target || source !== _status.currentPhase ||
+                        get.attitude(source, target) <= 0 || get.attitude(target, source) <= 0 ||
                         !lib.skill.fenggou.filter({ player: source }, target)) return;
-                    // 保留牌本身的伤害/消耗估值，只叠加可兑现的换座收益。
-                    const value = Math.max(0, ...game.players.filter(current => current !== target && current.isIn())
-                        .map(current => lib.skill.fenggou.swapValue(target, current)));
-                    if (value > 0) return [1, value];
+                    const harmful = get.tag(card, 'damage') || get.tag(card, 'loseHp');
+                    // 不拿一血队友触发配合；加伤攻击也保留原生风险评分。
+                    if (harmful && (target.hp <= 1 || source.hasSkill('jiu') ||
+                        source.hasSkillTag('damageBonus', true, { target, card }))) return;
+                    const value = Math.max(0, ...game.players.filter(p => p !== target && p.isIn())
+                        .map(p => lib.skill.fenggou.swapValue(target, p)));
+                    // 所有能够指定她的牌均可参与配合；保留牌本身的收益/代价。
+                    // 将座次启发式压缩并封顶，避免它无限盖过伤害或资源消耗。
+                    if (value > 0) return [1, Math.min(3, value / 3)];
                 },
             },
         },
@@ -466,6 +474,10 @@ export const suoluomen = {
         superCharlotte: true,
         locked: true,
         nobracket: true,
+        init(player) {
+            game.broadcastAll(function (owner) { owner.classList.add('turnedover'); }, player);
+            game.addVideo('turnOver', player, true);
+        },
         trigger: { global: 'phaseEnd' },
         direct: true,
         filter(event, player) {
@@ -474,12 +486,12 @@ export const suoluomen = {
         async content(event, trigger, player) {
             const x = (player.storage.suoluomenmoshuRound === game.roundNumber ? player.storage.suoluomenmoshuCount || 0 : 0) + 1;
             const choices = [
-                ['draw', '① ' + (player.hasJudge('bingliang') ? '弃置兵粮寸断' : '执行摸牌阶段') + '，获得' + x + '个狂犬'],
-                ['use', '② ' + (player.hasJudge('lebu') ? '弃置乐不思蜀' : '执行出牌阶段') + '，获得' + x + '个狂犬'],
+                ['draw', '① ' + (player.hasJudge('bingliang') ? '弃置兵粮寸断' : '执行额外摸' + x + '张牌的摸牌阶段') + '，获得' + x + '个狂犬'],
+                ['use', '② ' + (player.hasJudge('lebu') ? '弃置乐不思蜀' : '执行额外出' + x + '张杀的出牌阶段') + '，获得' + x + '个狂犬'],
                 ['discard', '③ ' + (player.hasJudge('shandian') ? '进行闪电判定，移除3个狂犬' : '执行弃牌阶段，移除1个狂犬')],
             ];
             const result = await player.chooseButton([
-                '所罗门魔术：选择任意项，获得按①②③执行的一个额外回合（X=' + x + '）',
+                '所罗门魔术：选择任意项，按①②③依次执行（X=' + x + '）',
                 [choices, 'textbutton'],
             ]).set('selectButton', [1, 3]).set('ai', button => {
                 const p = _status.event.player;
@@ -492,93 +504,64 @@ export const suoluomen = {
             player.storage.suoluomenmoshuRound = game.roundNumber;
             player.storage.suoluomenmoshuCount = x;
             player.logSkill('suoluomenmoshu');
-            // 一次多选只计一次发动；在当前角色整个回合结束后执行一个原生额外回合。
-            const extra = player.insertPhase('suoluomenmoshu');
-            extra.phaseList = ['draw', 'use', 'discard'].filter(choice => result.links.includes(choice))
-                .map(choice => ({ draw: 'phaseDraw', use: 'phaseUse', discard: 'phaseDiscard' }[choice] + '|suoluomenmoshu'));
-            extra.suoluomenmoshuX = x;
+            // 一次多选只计一次发动；直接执行阶段，不创建额外回合。
+            for (const choice of ['draw', 'use', 'discard']) {
+                if (!player.isIn() || !result.links.includes(choice)) continue;
+                const name = { draw: 'bingliang', use: 'lebu', discard: 'shandian' }[choice];
+                const judges = player.getCards('j', card => (card.viewAs || card.name) === name);
+                if (judges.length) {
+                    if (choice === 'discard') {
+                        const card = judges[0];
+                        await player.lose(card, ui.ordering, 'visible');
+                        player.$phaseJudge(card);
+                        const judged = await player.judge(card).set('type', 'phase').forResult();
+                        const effect = game.createEvent('shandian');
+                        effect.player = player;
+                        effect.cards = [card];
+                        effect.card = get.autoViewAs({ name: 'shandian' }, [card]);
+                        effect._result = judged;
+                        effect.setContent(lib.card.shandian.effect);
+                        await effect;
+                    } else {
+                        await player.loseToDiscardpile(judges);
+                    }
+                } else {
+                    const stage = player[{ draw: 'phaseDraw', use: 'phaseUse', discard: 'phaseDiscard' }[choice]]();
+                    stage.skill = 'suoluomenmoshu';
+                    stage.suoluomenmoshuX = x;
+                    if (choice === 'draw') stage.num += x;
+                    await stage;
+                }
+                if (player.isIn()) {
+                    if (choice === 'discard') player.removeMark('kuangquan', Math.min(judges.length ? 3 : 1, player.countMark('kuangquan')));
+                    else player.addMark('kuangquan', x);
+                }
+            }
         },
-        group: ['suoluomenmoshu_skip', 'suoluomenmoshu_settle', 'suoluomenmoshu_stages'],
+        mod: {
+            cardUsable(card, player, num) {
+                const current = _status.event;
+                const stage = current?.name === 'phaseUse' ? current : current?.getParent('phaseUse');
+                if (card.name === 'sha' && stage?.player === player && stage.skill === 'suoluomenmoshu') {
+                    return num + stage.suoluomenmoshuX;
+                }
+            },
+        },
+        group: 'suoluomenmoshu_skip',
         subSkill: {
             skip: {
                 charlotte: true,
                 fixed: true,
                 superCharlotte: true,
-                // 轮数和历史已初始化，阶段尚未执行；不跳过有技能来源的额外回合。
-                trigger: { player: 'phaseBeforeEnd' },
+                trigger: { player: 'turnOverBefore' },
                 forced: true,
                 silent: true,
                 firstDo: true,
                 priority: Infinity,
-                filter(event) { return !event.skill; },
-                content(event, trigger, player) {
+                filter(event, player) { return player.isTurnedOver(); },
+                content(event, trigger) {
+                    // 保持背面：自然回合仍由引擎的翻面检测跳过。
                     trigger.cancel();
-                    player.phaseSkipped = true;
-                    for (const current of game.players.concat(game.dead)) {
-                        current.getHistory().isSkipped = true;
-                        current.getStat().isSkipped = true;
-                    }
-                },
-            },
-            settle: {
-                charlotte: true,
-                fixed: true,
-                superCharlotte: true,
-                trigger: { player: ['phaseChange', 'phaseEnd'] },
-                forced: true,
-                silent: true,
-                firstDo: true,
-                priority: Infinity,
-                filter(event) { return event.skill === 'suoluomenmoshu' && !!event.suoluomenmoshuPending; },
-                content(event, trigger, player) {
-                    const pending = trigger.suoluomenmoshuPending;
-                    delete trigger.suoluomenmoshuPending;
-                    if (player.isIn()) {
-                        if (pending === 'phaseDiscard') player.removeMark('kuangquan', Math.min(1, player.countMark('kuangquan')));
-                        else player.addMark('kuangquan', trigger.suoluomenmoshuX);
-                    }
-                },
-            },
-            stages: {
-                charlotte: true,
-                fixed: true,
-                superCharlotte: true,
-                trigger: { player: 'phaseChange' },
-                forced: true,
-                silent: true,
-                lastDo: true,
-                priority: -Infinity,
-                filter(event) { return event.skill === 'suoluomenmoshu' && typeof event.suoluomenmoshuX === 'number'; },
-                async content(event, trigger, player) {
-                    // 替代项在原来的阶段位置结算并移除该项；真正的阶段由原生 phase 调度。
-                    while (player.isIn() && trigger.num < trigger.phaseList.length) {
-                        const [stage, reason] = trigger.phaseList[trigger.num].split('|');
-                        if (reason !== 'suoluomenmoshu') return;
-                        const name = { phaseDraw: 'bingliang', phaseUse: 'lebu', phaseDiscard: 'shandian' }[stage];
-                        const judges = player.getCards('j', card => (card.viewAs || card.name) === name);
-                        if (!judges.length) {
-                            trigger.suoluomenmoshuPending = stage;
-                            return;
-                        }
-                        trigger.phaseList.splice(trigger.num, 1);
-                        if (stage === 'phaseDiscard') {
-                            const card = judges[0];
-                            await player.lose(card, ui.ordering, 'visible');
-                            player.$phaseJudge(card);
-                            const judged = await player.judge(card).set('type', 'phase').forResult();
-                            const effect = game.createEvent('shandian');
-                            effect.player = player;
-                            effect.cards = [card];
-                            effect.card = get.autoViewAs({ name: 'shandian' }, [card]);
-                            effect._result = judged;
-                            effect.setContent(lib.card.shandian.effect);
-                            await effect;
-                            if (player.isIn()) player.removeMark('kuangquan', Math.min(3, player.countMark('kuangquan')));
-                        } else {
-                            await player.loseToDiscardpile(judges);
-                            if (player.isIn()) player.addMark('kuangquan', trigger.suoluomenmoshuX);
-                        }
-                    }
                 },
             },
         },
