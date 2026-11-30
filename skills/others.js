@@ -3257,6 +3257,21 @@ const others = {
         filter: function (event, player) {
             return !player.hasSkill("xianbei_off") && ui.cardPile && ui.cardPile.childNodes.length > 0;
         },
+        aiOpportunity(card, player, choose) {
+            return game.filterPlayer(target => player.canUse(card, target, null, choose))
+                .map(target => [target, get.effect(target, card, player, player), get.effect_use(target, card, player, player)]);
+        },
+        returnTop(event, player) {
+            const card = event.topCard;
+            card.fix();
+            ui.cardPile.insertBefore(card, ui.cardPile.firstChild);
+            game.updateRoundNumber();
+            const choose = event.getParent('chooseToUse');
+            const phase = choose.getParent?.('phaseUse');
+            if (phase?.player !== player) return;
+            const opportunity = lib.skill.xianbei.aiOpportunity(card, player, choose);
+            phase.xianbeiRefusal = { card, shuffle: game.shuffleNumber, opportunity };
+        },
         content: function () {
             "step 0"
             //取出牌堆顶的牌并展示
@@ -3270,12 +3285,8 @@ const others = {
                 event.damageBefore = player.getHistory("sourceDamage").length;
                 player.chooseUseTarget(card);
             } else {
-                //无法使用，放回牌堆顶
-                card.fix();
-                ui.cardPile.insertBefore(card, ui.cardPile.firstChild);
-                game.updateRoundNumber();
+                lib.skill.xianbei.returnTop(event, player);
                 event.finish();
-                return;
             }
             "step 2"
             if (result && result.bool) {
@@ -3285,11 +3296,7 @@ const others = {
                     player.addTempSkill("xianbei_off", "phaseEnd");
                 }
             } else {
-                //未使用，放回牌堆顶
-                var card = event.topCard;
-                card.fix();
-                ui.cardPile.insertBefore(card, ui.cardPile.firstChild);
-                game.updateRoundNumber();
+                lib.skill.xianbei.returnTop(event, player);
             }
         },
         subSkill: {
@@ -3300,7 +3307,15 @@ const others = {
             },
         },
         ai: {
-            order: 10,
+            order(item, player) {
+                const choose = _status.event;
+                const refusal = choose.getParent('phaseUse')?.xianbeiRefusal;
+                // 牌顶只比较已亮出过的实体引用，不读取新牌的牌面。
+                if (!refusal || refusal.card !== ui.cardPile.firstChild || refusal.shuffle !== game.shuffleNumber) return 10;
+                const current = lib.skill.xianbei.aiOpportunity(refusal.card, player, choose);
+                if (current.length !== refusal.opportunity.length) return 10;
+                return current.every((entry, i) => entry.every((value, j) => Object.is(value, refusal.opportunity[i][j]))) ? 0 : 10;
+            },
             result: { player: 1 },
         },
         "_priority": 0,
@@ -3308,6 +3323,45 @@ const others = {
     //突击 - 结束阶段，未造成伤害则选择：翻面使用漫长一役，或弃牌使用紧急修理
     tuji: {
         audio: false,
+        aiDiscardCost(card, player) {
+            // 与 get.effect 的阵营加权单位对齐；保留低血时的救命牌。
+            const name = get.name(card, player);
+            const rescue = player.hp <= 2 && ['tao', 'jiu', 'kuaixiu9', 'zziqi9'].includes(name) ? 2 : 0;
+            return (Math.max(0, get.value(card, player)) / 5 + rescue) * get.attitude(player, player);
+        },
+        aiChoice(player) {
+            const assault = { name: 'manchangyiyi9', isCard: true };
+            const repair = { name: 'jingjixiuli9', isCard: true };
+            const assaultTargets = lib.card[assault.name] ? game.filterPlayer(target => player.canUse(assault, target, null, true)) : [];
+            const flipValue = (player.isTurnedOver() ? 1 : -1) * 1.8 * get.attitude(player, player);
+            let assaultValue = assaultTargets.length ? flipValue : -Infinity;
+            for (const target of assaultTargets) {
+                // 先采用牌自身对抗性（如藤甲），再按目标可能打出的杀折算伤害。
+                const effect = get.effect(target, assault, player, player);
+                if (!effect || target.hasSkillTag('notrick') || player.hasSkillTag('notricksource')) continue;
+                const att = get.attitude(player, target);
+                const damage = get.damageEffect(target, player, player);
+                const willing = get.damageEffect(target, player, target) < 0;
+                const odds = willing ? target.mayHaveSha(player, 'respond', null, 'odds') : 0;
+                // 逼出一张杀仍有收益/代价，但不能算作命中。
+                const responseValue = -att * 0.35;
+                const lethalRisk = att > 0 && damage < 0 && target.hp <= 1 && !target.hujia ? att * (target.isZhu ? 6 : 3) : 0;
+                assaultValue += (damage - lethalRisk) * (1 - odds) + responseValue * odds;
+            }
+            const costs = player.getCards('he', card => lib.filter.cardDiscardable(card, player, 'tuji'));
+            const repairTargets = lib.card[repair.name] ? game.filterPlayer(target => player.canUse(repair, target, null, true)) : [];
+            let repairValue = -Infinity;
+            if (costs.length && repairTargets.length) {
+                repairValue = -Math.min(...costs.map(card => lib.skill.tuji.aiDiscardCost(card, player)));
+                for (const target of repairTargets) {
+                    if (target.isDamaged() && get.effect(target, repair, player, player)) {
+                        repairValue += get.recoverEffect(target, player, player);
+                    }
+                }
+            }
+            if (repairValue > 0 && repairValue >= assaultValue) return '选项二';
+            return assaultValue > 0 ? '选项一' : 'cancel2';
+        },
         trigger: { player: "phaseJieshuBegin" },
         filter: function (event, player) {
             if (player.getHistory("sourceDamage").length > 0) return false;
@@ -3322,15 +3376,7 @@ const others = {
                     "弃置一张牌，视为使用一张【紧急修理】",
                 ])
                 .set("ai", function () {
-                    var player = _status.event.player;
-                    var healValue = 0;
-                    var damageValue = 0;
-                    game.countPlayer(function (current) {
-                        if (current.isDamaged() && get.attitude(player, current) > 0) healValue += 2;
-                        if (current != player && get.attitude(player, current) < 0) damageValue += 1;
-                    });
-                    if (healValue > damageValue && player.countCards("he") > 0) return "选项二";
-                    return "选项一";
+                    return lib.skill.tuji.aiChoice(_status.event.player);
                 });
             "step 1"
             if (result.control == "选项一") {
@@ -3339,7 +3385,7 @@ const others = {
             } else if (result.control == "选项二") {
                 event.isOption2 = true;
                 player.chooseToDiscard("he", true, "突击：弃置一张牌").set("ai", function (card) {
-                    return 6 - get.value(card);
+                    return 10 - lib.skill.tuji.aiDiscardCost(card, _status.event.player);
                 });
             }
             "step 2"

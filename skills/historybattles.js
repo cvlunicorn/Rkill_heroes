@@ -2992,8 +2992,17 @@ const historybattles = {
             "step 1"
             player.draw((player.maxHp - player.hp));
             "step 2"
-            if (!player.countCards("he") || (player.maxHp == player.hp)) event.finish();
-            else player.chooseControl().set("choiceList", ["将" + (player.maxHp - player.hp) + "张牌交给一名其他角色", "弃置" + (player.maxHp - player.hp) + "张牌"]).set("ai", function () {
+            event.giveCount = player.getDamagedHp();
+            if (!event.giveCount || !player.countCards("he")) {
+                event.finish();
+                return;
+            }
+            if (player.countCards("h") < event.giveCount || !game.hasPlayer(current => current !== player)) {
+                player.chooseToDiscard(event.giveCount, true, "he");
+                event.finish();
+                return;
+            }
+            player.chooseControl().set("choiceList", ["将" + event.giveCount + "张手牌交给一名其他角色", "弃置" + event.giveCount + "张牌"]).set("ai", function () {
                 if (game.hasPlayer(function (current) {
                     return current != player && get.attitude(player, current) > 2;
                 })) return 0;
@@ -3002,9 +3011,9 @@ const historybattles = {
             "step 3"
             if (result.index == 0) {
                 player.chooseCardTarget({
-                    position: "he",
+                    position: "h",
                     filterCard: true,
-                    selectCard: Math.min((player.maxHp - player.hp), player.countCards("he")),
+                    selectCard: event.giveCount,
                     filterTarget: function (card, player, target) {
                         return player != target;
                     },
@@ -3017,7 +3026,7 @@ const historybattles = {
                         if (target.hasJudge("lebu")) att /= 5;
                         return att;
                     },
-                    prompt: "选择" + (player.maxHp - player.hp) + "张牌,交给一名其他角色。",
+                    prompt: "选择" + event.giveCount + "张手牌，交给一名其他角色。",
                     forced: true,
                 });
             } else {

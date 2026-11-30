@@ -2989,13 +2989,16 @@ const unfulfilledambition = {
             game.log(player, "废弃了武器栏");
         },
         mod: {
-            cardEnabled2: function (card, player) {
-                if (player.hp < 2 && card.name == "wuxie") {
-                    var evt = _status.event;
-                    if (evt.respondTo && evt.respondTo[1] && evt.respondTo[1].name == "wuxie") {
-                        return false;
-                    }
-                }
+            // 先拦截原生无懈响应名单（包括转化），并校验实体及虚拟牌选择。
+            wuxieEnabled: function (card) {
+                if (get.name(card, false) === 'wuxie') return false;
+            },
+            cardEnabled: function (card, player, event) {
+                if (typeof event !== 'object' || !event) event = _status.event;
+                if (event?.respondTo?.[1]?.name === 'wuxie' && get.name(card, player) === 'wuxie') return false;
+            },
+            cardEnabled2: function (card, player, event) {
+                return lib.skill.fulicizhishang.mod.cardEnabled(card, player, event);
             },
         },
         ai: {

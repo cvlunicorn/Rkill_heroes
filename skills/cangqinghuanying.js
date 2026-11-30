@@ -305,10 +305,22 @@ const cangqinghuanying = {
     yixinyiyi: {
         nobracket: true,
         audio: "ext:舰R牌将/audio/skill:true",
-        enable: ["chooseToRespond", "chooseToUse"],
-        usable: function (event, player) {
-            if (game.zhu) return game.zhu.getDamagedHp();
-            return 0;
+        enable: "phaseUse",
+        filter(event, player) {
+            const phase = event.getParent();
+            return phase.name === 'phaseUse' && phase.player === player &&
+                get.skillCount('yixinyiyi', player) < lib.skill.yixinyiyi.getLimit();
+        },
+        getLimit() {
+            const mode = get.mode();
+            if (mode === 'identity' || mode === 'doudizhu') {
+                // 明忠模式在真正的主公亮出前会把明忠暂放在 game.zhu。
+                const lord = mode === 'identity' ? (game.zhu2 || game.zhu) : game.zhu;
+                return lord?.isIn() ? lord.getDamagedHp() : 0;
+            }
+            const lords = game.filterPlayer(current => mode === 'guozhan' ? get.is.jun(current) :
+                mode === 'versus' && current.identity === 'zhu');
+            return Math.max(0, ...lords.map(lord => lord.getDamagedHp()));
         },
         mod: {
             cardUsable: function (card) {
@@ -352,36 +364,7 @@ const cangqinghuanying = {
             },
         },
         viewAsFilter(player) {
-            if (!player.countCards('h')) return false;
-            var zhunbei_damaged = game.filterPlayer(function (current) {
-                let zhu = false;
-                switch (get.mode()) {
-                    case "identity": {
-                        zhu = current.isZhu;
-                        break;
-                    }
-                    case "guozhan": {
-                        zhu = get.is.jun(current);
-                        break;
-                    }
-                    case "versus": {
-                        zhu = current.identity == "zhu";
-                        break;
-                    }
-                    case "doudizhu": {
-                        zhu = current == game.zhu;
-                        break;
-                    }
-                }
-                return zhu && current.getDamagedHp();
-            });
-            var num = player.getHistory("useSkill", function (evt) {
-                return evt.skill == "yixinyiyi";
-            }).length;
-            for (var i = 0; i < zhunbei_damaged.length; i++) {
-                if (num < zhunbei_damaged[i].getDamagedHp()) return true;
-            }
-            return false;
+            return player.countCards('h') > 0;
         },
         prompt: "将一张手牌当雷杀使用",
         check(card) {

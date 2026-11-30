@@ -1958,7 +1958,10 @@ const shiptypeskills = {
                 },
             },
             aibiexuan: {
+                charlotte: true,
+                forceDie: true,
                 trigger: {
+                    player: "dieAfter",
                     global: "useCardEnd",
                 },
                 forced: true,
