@@ -355,26 +355,55 @@ export const suoluomen = {
             return event.player !== player && used < Math.max(1, player.countMark('fenggou')) &&
                 game.hasPlayer(current => current !== player && current.isIn());
         },
+        // 比较换座前后、当前自然回合结束至本轮轮界之间的行动数。
+        turnValue(player, target) {
+            const active = _status.currentPhase;
+            if (!active || !active.isIn()) return 0;
+            const phase = _status.event?.getParent?.('phase');
+            if (phase?.skill) return 0;
+            const seat = current => current.getSeatNum();
+            const afterSeat = current => current === player ? seat(target) : current === target ? seat(player) : seat(current);
+            let value = 0;
+            for (const current of game.players) {
+                if (current === active || !current.isIn()) continue;
+                const delta = Number(afterSeat(current) > afterSeat(active)) - Number(seat(current) > seat(active));
+                const weight = current.isTurnedOver() ? 0.25 : 1;
+                value += delta * Math.max(-1, Math.min(1, get.attitude(player, current) / 5)) * weight;
+            }
+            return value * 3;
+        },
+        swapValue(player, target) {
+            // 特殊座次规则下不以普通座次近似射程和行动顺序。
+            if (game.chess || game.players.some(current => current.isMin(true) || current.hasSkill('undist') ||
+                current.hasSkillTag('left_hand') || current.hasSkillTag('right_hand'))) return 0;
+            let score = lib.skill.fenggou.turnValue(player, target);
+            const range = player.getAttackRange();
+            for (const current of game.players) {
+                if (current === player || current === target || !current.isIn() || get.attitude(player, current) >= 0) continue;
+                const before = get.distance(player, current, 'pure');
+                const after = get.distance(target, current, 'pure');
+                score += Number(after <= range) - Number(before <= range);
+                const enemyRange = current.getAttackRange();
+                score -= 0.5 * (Number(after <= enemyRange) - Number(before <= enemyRange));
+            }
+            return score;
+        },
+        ai: {
+            effect: {
+                target(card, source, target) {
+                    if (source !== _status.currentPhase || source === target || get.attitude(target, source) <= 0 ||
+                        !lib.skill.fenggou.filter({ player: source }, target)) return;
+                    // 保留牌本身的伤害/消耗估值，只叠加可兑现的换座收益。
+                    const value = Math.max(0, ...game.players.filter(current => current !== target && current.isIn())
+                        .map(current => lib.skill.fenggou.swapValue(target, current)));
+                    if (value > 0) return [1, value];
+                },
+            },
+        },
         async content(event, trigger, player) {
             const result = await player.chooseTarget('疯狗：选择一名其他角色交换座位',
                 (card, player, target) => target !== player && target.isIn())
-                .set('ai', target => {
-                    // 仅以普通座次距离近似射程，特殊座次规则下不自动换座。
-                    if (game.chess || game.players.some(current => current.isMin(true) || current.hasSkill('undist') ||
-                        current.hasSkillTag('left_hand') || current.hasSkillTag('right_hand'))) return 0;
-                    let score = 0;
-                    const player = _status.event.player;
-                    const range = player.getAttackRange();
-                    for (const current of game.players) {
-                        if (current === player || current === target || !current.isIn() || get.attitude(player, current) >= 0) continue;
-                        const before = get.distance(player, current, 'pure');
-                        const after = get.distance(target, current, 'pure');
-                        score += Number(after <= range) - Number(before <= range);
-                        const enemyRange = current.getAttackRange();
-                        score -= 0.5 * (Number(after <= enemyRange) - Number(before <= enemyRange));
-                    }
-                    return score;
-                }).forResult();
+                .set('ai', target => lib.skill.fenggou.swapValue(_status.event.player, target)).forResult();
             if (!result.bool) return;
             if (player.storage.fenggouRound !== game.roundNumber) {
                 player.storage.fenggouRound = game.roundNumber;
@@ -443,8 +472,7 @@ export const suoluomen = {
             return event.player !== player && player.countMark('kuangquan') === 0;
         },
         async content(event, trigger, player) {
-            const counts = trigger.suoluomenmoshuCounts || (trigger.suoluomenmoshuCounts = {});
-            const x = (counts[player.playerid] || 0) + 1;
+            const x = (player.storage.suoluomenmoshuRound === game.roundNumber ? player.storage.suoluomenmoshuCount || 0 : 0) + 1;
             const choices = [
                 ['draw', '① ' + (player.hasJudge('bingliang') ? '弃置兵粮寸断' : '执行摸牌阶段') + '，获得' + x + '个狂犬'],
                 ['use', '② ' + (player.hasJudge('lebu') ? '弃置乐不思蜀' : '执行出牌阶段') + '，获得' + x + '个狂犬'],
@@ -461,7 +489,8 @@ export const suoluomen = {
                 return p.countCards('h', card => p.hasUseTarget(card)) > 0 || ui.selected.buttons.some(b => b.link === 'draw') ? 1 : -1;
             }).forResult();
             if (!result.bool) return;
-            counts[player.playerid] = x;
+            player.storage.suoluomenmoshuRound = game.roundNumber;
+            player.storage.suoluomenmoshuCount = x;
             player.logSkill('suoluomenmoshu');
             // 一次多选只计一次发动；在当前角色整个回合结束后执行一个原生额外回合。
             const extra = player.insertPhase('suoluomenmoshu');
